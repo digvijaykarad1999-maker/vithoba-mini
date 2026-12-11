@@ -96,6 +96,12 @@ button, input, textarea { font: inherit; color: inherit; }
 .tab.on::before { background: var(--teal); }
 .tab.on .n { color: var(--pophali); } .tab.on .w { color: var(--teal); }
 .tabnote { display: flex; align-items: center; justify-content: flex-end; color: var(--faint); font-size: calc(var(--u)*.75); padding-right: calc(var(--u)*.4); text-align: right; font-family: 'Pix'; letter-spacing: .06em; }
+/* the deck's own window buttons, shown only inside Vithoba.app */
+.wctl { display: none; align-items: center; justify-content: flex-end; gap: calc(var(--u)*.45); }
+body.app .wctl { display: flex; } body.app .tabnote { display: none; }
+.wb { display: inline-flex; align-items: center; gap: calc(var(--u)*.45); font-size: calc(var(--u)*.8); padding: calc(var(--u)*.5) calc(var(--u)*.7); }
+.ic { display: inline-block; width: calc(var(--x) * 7); height: calc(var(--x) * 7); background: var(--o-i-min) 0 0 / 100% 100%; }
+.ic.win { background-image: var(--o-i-win); } .ic.full { background-image: var(--o-i-full); } .ic.x { background-image: var(--o-i-x); }
 .rule { height: calc(var(--x) * 9); background: var(--o-band) 0 0 / calc(var(--x) * 96) calc(var(--x) * 9) repeat-x; }
 .brail { height: calc(var(--x) * 12); margin: 0 calc(-1 * var(--gap)); background: var(--o-meander) 0 0 / calc(var(--x) * 24) calc(var(--x) * 12) repeat-x; }
 
@@ -237,6 +243,7 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
 .note { color: var(--faint); font-size: calc(var(--u)*.75); margin-top: auto; padding-top: calc(var(--u)*.8); line-height: 1.45; }
 .foot { display: flex; justify-content: space-between; color: var(--dim); font-size: calc(var(--u)*.72); padding: 0 calc(var(--u)*.4); font-family: 'Pix'; letter-spacing: .06em; }
 .foot .lost { color: var(--saffron); }
+#footk { display: none; } body.app #footk { display: inline; } body.app #footr { display: none; }
 </style>
 </head>
 <body>
@@ -257,6 +264,7 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
     <div class="tab" data-page="memory"><span class="n pix">3 MEMORY</span><span class="w">SMRITI</span></div>
     <div class="tab" data-page="house"><span class="n pix">4 HOUSE</span><span class="w">MANDALA</span></div>
     <div class="tabnote">CONTROL + 1 · 2 · 3 · 4 TO CHANGE PAGE</div>
+    <div class="wctl"><button class="btn wb" id="w-min" title="Minimise (Command + M)"><i class="ic min"></i>MINIMISE</button><button class="btn wb" id="w-win" title="Window or full screen (Control + Command + F)"><i class="ic win"></i>WINDOW</button><button class="btn wb warn" id="w-close" title="Close the deck; the brain keeps running (Command + Q)"><i class="ic x"></i>CLOSE</button></div>
   </div>
   <div class="rule"></div>
   <div class="pages">
@@ -319,7 +327,7 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
     </section>
   </div>
   <div class="brail"></div>
-  <div class="foot"><span id="foot">VITHOBA ON THE MAC MINI</span><span id="footr">THE BRAIN AND THE DECK IN ONE</span></div>
+  <div class="foot"><span id="foot">VITHOBA ON THE MAC MINI</span><span id="footr">THE BRAIN AND THE DECK IN ONE</span><span id="footk">CONTROL + 1 · 2 · 3 · 4 TO CHANGE PAGE</span></div>
 </div>
 <script>
 'use strict';
@@ -536,6 +544,19 @@ async function send() {
   asking = null; setBusy(false);
   await openChat(chatId);
 }
+// ---------------------------------------------------------------- the deck's window (only inside Vithoba.app)
+const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.vithoba;
+const deckApp = what => { if (bridge) bridge.postMessage(what); };
+let appMode = 'full';
+window.vithobaApp = mode => {          // Vithoba.app says how it is showing the page
+  appMode = mode; document.body.classList.add('app');
+  const b = $('w-win'); b.lastChild.textContent = mode === 'window' ? 'FULL SCREEN' : 'WINDOW';
+  b.firstChild.className = 'ic ' + (mode === 'window' ? 'full' : 'win');
+};
+if (bridge) { document.body.classList.add('app'); deckApp('hello'); }
+$('w-min').onclick = () => deckApp('minimise');
+$('w-win').onclick = () => deckApp(appMode === 'window' ? 'full' : 'window');
+$('w-close').onclick = () => deckApp('close');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const nearBottom = e => e.scrollHeight - e.scrollTop - e.clientHeight < 160;
 function setBusy(b) { $('send').textContent = b ? 'STOP' : 'ASK'; $('send').classList.toggle('warn', b); }

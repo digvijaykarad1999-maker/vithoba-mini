@@ -160,6 +160,11 @@
     s.setProperty('--o-ok', u(dot(P.teal2, P.teal, P.ivory)));
     s.setProperty('--o-off', u(dot(P.brick, '#3a2a1f')));
     s.setProperty('--o-unset', u(dot(P.line, P.panel2)));
+    const ic = draw => u(tile(7, 7, draw));                      // the window buttons' icons
+    s.setProperty('--o-i-min', u(tile(7, 7, t => { t.row(5, P.ivory2, 1, 5); t.row(6, P.gold2, 1, 5); })));
+    s.setProperty('--o-i-win', ic(t => { t.row(0, P.ivory2); t.row(1, P.ivory2); t.row(6, P.ivory2); t.col(0, P.ivory2); t.col(6, P.ivory2); }));
+    s.setProperty('--o-i-full', ic(t => { [[0, 0], [1, 0], [0, 1], [5, 0], [6, 0], [6, 1], [0, 5], [0, 6], [1, 6], [6, 5], [6, 6], [5, 6]].forEach(([x, y]) => t.px(x, y, P.ivory2)); t.px(3, 3, P.gold); }));
+    s.setProperty('--o-i-x', ic(t => { for (let i = 0; i < 7; i++) { t.px(i, i, P.saffron); t.px(6 - i, i, P.saffron); } }));
     apply.done = true;
     return p;
   }

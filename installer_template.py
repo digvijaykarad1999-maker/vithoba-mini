@@ -28,6 +28,7 @@ HOME = Path.home() / 'Vithoba'
 APP_DIR = HOME / 'app'
 PREVIOUS = HOME / 'app.previous'
 DECK = Path.home() / 'Applications' / 'Vithoba.app'
+DECK_PREVIOUS = HOME / 'deck.previous' / 'Vithoba.app'      # the app before this one, for rollback
 AGENTS = Path.home() / 'Library' / 'LaunchAgents'
 DECK_LABEL = 'in.vithoba.deck'
 SERVICE_LABEL = 'in.vithoba.mini'
@@ -177,7 +178,10 @@ def install():
         if built:
             DECK.parent.mkdir(parents=True, exist_ok=True)
             if DECK.exists():
-                shutil.rmtree(str(DECK))
+                if DECK_PREVIOUS.exists():
+                    shutil.rmtree(str(DECK_PREVIOUS))
+                DECK_PREVIOUS.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(DECK), str(DECK_PREVIOUS))
             shutil.copytree(str(info), str(DECK), symlinks=True)
         say('   program: ~/Vithoba/app · data: ~/Vithoba/data' + (' · app: Applications (in your home folder)' if built else ''))
 
@@ -203,7 +207,10 @@ def install():
             plist.write_text(deck_plist())
             start_agent(plist)
             run(['open', '-a', str(DECK)])
-            say('   Vithoba is on the screen. Command and Q leaves it; open it again from Applications or Launchpad.')
+            say('   Vithoba is on the screen. MINIMISE, WINDOW and CLOSE are at the right of the tabs; open it again from Applications or Launchpad.')
+        elif DECK.exists():
+            run(['open', '-a', str(DECK)])
+            say('   The new app could not be built, so your earlier Vithoba app is kept and opened again.')
         say('\nINSTALLED %s.' % BUILD)
         return 0
     finally:
@@ -219,7 +226,15 @@ def rollback():
     PREVIOUS.rename(APP_DIR)
     r = run([sys.executable, str(APP_DIR / 'vithoba_mini.py'), 'autostart', 'on'])
     say(r.stdout.strip() or r.stderr.strip())
-    say('Back to the build before. (Vithoba.app is unchanged.)')
+    if DECK_PREVIOUS.exists():
+        if DECK.exists():
+            shutil.rmtree(str(DECK))
+        shutil.move(str(DECK_PREVIOUS), str(DECK))
+        say('Vithoba.app is back to the one before, too.')
+    if DECK.exists():
+        wait_for_vithoba(10)
+        run(['open', '-a', str(DECK)])
+    say('Back to the build before.')
     return 0
 
 
@@ -230,7 +245,7 @@ def remove():
         p = AGENTS / (label + '.plist')
         if p.exists():
             p.unlink()
-    for p in (DECK, APP_DIR, PREVIOUS):
+    for p in (DECK, APP_DIR, PREVIOUS, DECK_PREVIOUS.parent):
         if p.exists():
             shutil.rmtree(str(p))
     say('Vithoba is off this Mac. Your conversations and memory are still in ~/Vithoba/data.')
