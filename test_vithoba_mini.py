@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vithoba MM-3 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
+"""Vithoba MM-4 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
 model, Ollama off, stopping), remembering, the house, who may open it, and the page over real HTTP."""
 import json
 import os

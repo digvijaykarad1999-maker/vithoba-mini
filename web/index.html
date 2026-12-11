@@ -9,7 +9,7 @@
 /* VITHOBA · STONE & INLAY. Dark stone, gold and deep-gold frames, ivory text, pophali for what is chosen, teal for what is
    live, saffron for warnings. Pixelify Sans for titles and labels, IBM Plex Mono for reading. Every ornament is a pixel
    tile from look.js, enlarged by a whole number (--p) with no smoothing: square corners, hard edges, no glass, no blur. */
-@font-face { font-family: 'Pix'; src: url('/fonts/PixelifySans-600.ttf') format('truetype'); font-display: block; }
+@font-face { font-family: 'Pix'; src: url('/fonts/VithobaPixel-600.ttf') format('truetype'); font-display: block; }
 @font-face { font-family: 'Plex'; src: url('/fonts/IBMPlexMono-Regular.ttf') format('truetype'); font-weight: 400; }
 @font-face { font-family: 'Plex'; src: url('/fonts/IBMPlexMono-Medium.ttf') format('truetype'); font-weight: 500; }
 :root {
@@ -134,9 +134,10 @@ body.app .wctl { display: flex; } body.app .tabnote { display: none; }
 .btn.warn { color: var(--saffron); }
 .btn:disabled { opacity: .35; cursor: default; }
 .scroll { overflow-y: auto; scrollbar-width: auto; scrollbar-color: var(--gold2) var(--field); }
-.scroll::-webkit-scrollbar { width: calc(var(--x) * 4); }
-.scroll::-webkit-scrollbar-thumb { background: var(--gold2); }
-.scroll::-webkit-scrollbar-track { background: var(--field); }
+.scroll::-webkit-scrollbar, .well::-webkit-scrollbar { width: calc(var(--x) * 4); }
+.scroll::-webkit-scrollbar-thumb, .well::-webkit-scrollbar-thumb { background: var(--gold2); }
+.scroll::-webkit-scrollbar-track, .well::-webkit-scrollbar-track { background: #060606; }
+.well { scrollbar-color: var(--gold2) #060606; }
 .field, textarea, input { background: var(--field); border: var(--x) solid var(--line); outline: none; border-radius: 0; }
 .field:focus, textarea:focus, input:focus { border-color: var(--gold); }
 ::placeholder { color: var(--faint); }
@@ -235,6 +236,13 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
 #apps { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 6.4), 1fr)); gap: calc(var(--u) * .5); margin-top: calc(var(--u) * .8); align-content: start; }
 #running, #allapps { flex: 1; min-height: 0; }
+/* a well: every list that scrolls sits in its own sunken frame, so it is clear where things scroll in and out */
+.well { background: #060606; border: var(--x) solid var(--gold2); box-shadow: inset 0 0 0 var(--x) #060606, inset 0 0 0 calc(var(--x) * 2) var(--teal3);
+        padding: calc(var(--x) * 4) calc(var(--x) * 4); margin-top: calc(var(--u) * .8); scroll-padding: calc(var(--x) * 4);
+        overflow-y: auto; overscroll-behavior: contain; }
+.grid.well { scroll-snap-type: y proximity; }
+.grid.well .app { scroll-snap-align: start; }
+.grid.well .app:hover { background: var(--panel2); }
 .grid .empty { grid-column: 1 / -1; }
 .gap2 { margin-top: calc(var(--u) * 1.2); }
 .app { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .35); padding: calc(var(--u) * .5) calc(var(--u) * .2);
@@ -357,7 +365,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
     <section class="page" id="ask">
       <div class="box chats"><div class="lbl pix">CONVERSATIONS</div>
         <button class="btn big" id="newchat" style="margin-top:calc(var(--u)*.8)">+ NEW CONVERSATION</button>
-        <div class="list scroll" id="chatlist"></div></div>
+        <div class="list well" id="chatlist"></div></div>
       <div class="box talk">
         <div class="top"><div class="h pix" id="chattitle">A NEW CONVERSATION</div>
           <div class="tools"><button class="btn" id="rename">RENAME</button><button class="btn warn" id="delchat">DELETE</button></div></div>
@@ -378,7 +386,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
         <div class="row-end"><span id="profsaved"></span><button class="btn big" id="saveprof">SAVE</button></div></div>
       <div class="box card"><div class="lbl pix">REMEMBERED<small id="memn"></small></div>
         <div class="w">Things you asked it to keep. Say “remember that…” in ASK, or add one here. FORGET removes it for good.</div>
-        <div class="mems scroll" id="mems"></div>
+        <div class="mems well" id="mems"></div>
         <div class="addmem"><input id="newmem" placeholder="Something to remember…"><button class="btn big" id="addmem">REMEMBER</button></div></div>
     </section>
     <!-- 4 HOUSE -->
@@ -387,7 +395,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
         <div class="kv" id="mackv"></div>
         <div class="note">Open Vithoba from the Fold, the G9 or any laptop at one of the addresses above, on your own network or over Tailscale. Nothing outside them can open it.</div></div>
       <div class="box card"><div class="lbl pix">THE HOUSE<small id="housen"></small></div>
-        <div class="machines scroll" id="machines"></div>
+        <div class="machines well" id="machines"></div>
         <div class="row-end"><span class="w" id="houseinfo">Checked every half minute.</span><button class="btn" id="editmach">CHANGE</button></div></div>
     </section>
     <!-- 5 APPS -->
@@ -396,11 +404,11 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
         <div class="w" id="appsw">Open any app and Vithoba becomes a rail down the left of the screen, with the app beside it and the Mac's menu bar and Dock back. FULL VITHOBA on the rail brings this screen back.</div>
         <div class="grid" id="pinned"></div>
         <div class="lbl pix gap2">OPEN NOW<small id="runn"></small></div>
-        <div class="grid scroll" id="running"></div>
+        <div class="grid well" id="running"></div>
         <div class="note" id="appnote"></div></div>
       <div class="box card"><div class="lbl pix">ALL APPS<small id="appsn"></small></div>
         <div class="appbar"><input id="appq" class="field" placeholder="Find an app…" autocomplete="off"><button class="btn" id="pinmode">CHOOSE PINNED</button></div>
-        <div class="grid scroll all" id="allapps"></div></div>
+        <div class="grid well all" id="allapps"></div></div>
     </section>
   </div>
   <div class="brail"></div>
@@ -413,10 +421,10 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
     <div class="rdate" id="rdate"></div><canvas class="rsky" id="sky2"></canvas><div class="rsl" id="skyline2">&nbsp;</div></div>
   <div class="box rorb" id="rorb" title="Back to Vithoba, page 1"><canvas id="orb2"></canvas>
     <div class="rphase"><div class="p pix" id="rphase">…</div><div class="q" id="rphaseq"></div></div></div>
-  <div class="box rask"><div class="lbl pix">ASK</div><div class="rans scroll" id="rans"></div>
+  <div class="box rask"><div class="lbl pix">ASK</div><div class="rans well" id="rans"></div>
     <div class="rcomp"><textarea id="rq" rows="2" placeholder="Ask Vithoba…"></textarea><button class="btn big" id="rsend">ASK</button></div></div>
   <div class="box rapps"><div class="lbl pix">PINNED</div><div class="grid" id="rpins"></div>
-    <div class="lbl pix gap2">OPEN NOW</div><div class="rlist scroll" id="rrun"></div></div>
+    <div class="lbl pix gap2">OPEN NOW</div><div class="rlist well" id="rrun"></div></div>
   <div class="rbtns"><button class="btn big" id="rfull">FULL VITHOBA</button><button class="btn" id="rfit" title="Put the app in front beside the rail">FIT BESIDE</button><button class="btn" id="rmin" title="Hide Vithoba (the Dock icon brings it back)"><i class="ic min"></i></button></div>
   <div class="rnote" id="rnote"></div>
   <div class="brail"></div>
@@ -666,13 +674,18 @@ $('minibox').onclick = () => show('brain');
 
 // ---------------------------------------------------------------- 5 APPS and the rail's apps
 let APPS = [], PINS = [], RUNNING = null, pinning = false, noteTimer = null;
-window.vithobaRunning = list => { RUNNING = list || []; renderApps(); };
+let runKey = '';
+window.vithobaRunning = list => {          // Vithoba.app sends this whenever an app opens, closes or comes to the front
+  const key = JSON.stringify(list || []); if (key === runKey) return; runKey = key;
+  RUNNING = list || []; renderRunning();
+};
 window.vithobaNote = text => {
   [$('rnote'), $('appnote')].forEach(n => n.textContent = text);
   clearTimeout(noteTimer); noteTimer = setTimeout(() => [$('rnote'), $('appnote')].forEach(n => n.textContent = ''), 12000);
 };
+let appsKey = '';
 async function loadApps() {
-  try { const r = await api('/api/apps'); APPS = r.apps; PINS = r.pins; } catch (e) { APPS = []; }
+  try { const r = await api('/api/apps'); const k = JSON.stringify(r); if (k === appsKey) return; appsKey = k; APPS = r.apps; PINS = r.pins; } catch (e) { return; }
   renderApps();
 }
 function appTile(a, opts) {
@@ -704,11 +717,16 @@ function renderApps() {
   fill($('rpins'), pinned, a => ({ click: () => openApp(a) }));
   if (!pinned.length) $('pinned').append(el('div', 'empty', 'None yet: CHOOSE PINNED, then click apps.'));
   const all = APPS.filter(a => !q || a.name.toLowerCase().includes(q));
+  const keep = $('allapps').scrollTop;
   fill($('allapps'), all, a => ({ click: () => pinning ? togglePin(a) : openApp(a), pinned: PINS.includes(a.path) }));
+  $('allapps').scrollTop = keep;
   $('appsn').textContent = APPS.length ? APPS.length + ' on this Mac' : '';
   $('pinmode').textContent = pinning ? 'DONE' : 'CHOOSE PINNED';
   $('apps').classList.toggle('pinning', pinning);
-  const run = $('running'), rr = $('rrun'); run.replaceChildren(); rr.replaceChildren();
+  renderRunning();
+}
+function renderRunning() {
+  const run = $('running'), rr = $('rrun'), keepA = run.scrollTop, keepB = rr.scrollTop; run.replaceChildren(); rr.replaceChildren();
   if (RUNNING == null) { run.append(el('div', 'empty', 'Shown on the Mac mini\'s own screen.')); $('runn').textContent = ''; return; }
   $('runn').textContent = RUNNING.length + ' open';
   RUNNING.forEach(a => {
@@ -719,6 +737,7 @@ function renderApps() {
     row.append(img, el('span', null, a.name)); row.onclick = show; rr.append(row);
   });
   if (!RUNNING.length) { run.append(el('div', 'empty', 'Nothing open.')); rr.append(el('div', 'empty', 'Nothing open.')); }
+  run.scrollTop = keepA; rr.scrollTop = keepB;
 }
 $('appq').addEventListener('input', renderApps);
 $('appq').addEventListener('keydown', e => {

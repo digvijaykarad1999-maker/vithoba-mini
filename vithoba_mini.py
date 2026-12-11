@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VITHOBA ON THE MAC MINI, build MM-3: the house brain and the deck in one.
+"""VITHOBA ON THE MAC MINI, build MM-4: the house brain and the deck in one.
 
 One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
@@ -40,7 +40,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-3'
+BUILD = 'MM-4'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -696,12 +696,12 @@ def handler_for(app, web=WEB):
         def log_message(self, *a):
             pass
 
-        def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):
+        def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8', keep=False):
             data = raw if raw is not None else json.dumps(obj).encode('utf-8')
             self.send_response(code)
             self.send_header('Content-Type', ctype)
             self.send_header('Content-Length', str(len(data)))
-            self.send_header('Cache-Control', 'no-store')
+            self.send_header('Cache-Control', 'max-age=86400' if keep else 'no-store')   # icons may be kept; nothing else
             self.end_headers()
             self.wfile.write(data)
 
@@ -718,7 +718,7 @@ def handler_for(app, web=WEB):
             if u.path == '/api/icon':
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 png = app.apps.icon(q.get('path'))
-                return self._send(200, raw=png, ctype='image/png') if png else self._send(404, {'error': 'no icon'})
+                return self._send(200, raw=png, ctype='image/png', keep=True) if png else self._send(404, {'error': 'no icon'})
             if u.path.startswith('/api/'):
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 try:
