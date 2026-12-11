@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Vithoba MM-4 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
-model, Ollama off, stopping), remembering, the house, who may open it, and the page over real HTTP."""
+"""Vithoba MM-5 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
+model, Ollama off, stopping), remembering, the house, who may open it, BUFFER's weather, air and news (from canned answers, no network), and the page
+over real HTTP."""
 import json
 import os
 import tempfile
@@ -270,6 +271,54 @@ class MacApps(Base):
             V.APP_DIRS = old
 
 
+WEATHER = {'current': {'temperature_2m': 27.4, 'relative_humidity_2m': 38, 'apparent_temperature': 26.8, 'precipitation': 0.0,
+                       'weather_code': 2, 'cloud_cover': 31, 'wind_speed_10m': 9.4, 'wind_direction_10m': 300},
+           'daily': {'temperature_2m_max': [29.6], 'temperature_2m_min': [13.8], 'precipitation_probability_max': [3], 'uv_index_max': [6.1]}}
+AIR = {'current': {'us_aqi': 118, 'pm2_5': 42.5, 'pm10': 71.0}}
+RSS = b"""<?xml version="1.0"?><rss version="2.0"><channel><title>x</title>
+<item><title>Road opens &amp;amp; traffic flows</title><link>https://example.com/a</link><pubDate>Fri, 11 Dec 2026 08:00:00 +0530</pubDate></item>
+<item><title><![CDATA[<b>Second</b> story]]></title><link>https://example.com/b</link><pubDate>Fri, 11 Dec 2026 09:00:00 +0530</pubDate></item>
+<item><title>No link here</title><link>javascript:alert(1)</link></item></channel></rss>"""
+ATOM = b"""<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Atom one</title><link href="https://example.org/1"/><updated>2026-12-11T05:00:00Z</updated></entry></feed>"""
+
+
+class Outside(unittest.TestCase):
+    def test_weather_air_and_news(self):
+        w = V.parse_weather(WEATHER)
+        self.assertEqual((w['temp'], w['words'], w['wind_from'], w['high'], w['low']), (27.4, 'PARTLY CLOUDY', 'NW', 29.6, 13.8))
+        a = V.parse_air(AIR)
+        self.assertEqual((a['aqi'], a['words']), (118, 'UNHEALTHY FOR SOME'))
+        self.assertEqual(V.parse_air({'current': {'us_aqi': 12}})['words'], 'GOOD')
+        self.assertEqual(V.parse_air({})['aqi'], None)
+        items = V.parse_feed(RSS, 'PUNE')
+        self.assertEqual([i['title'] for i in items], ['Road opens & traffic flows', 'Second story'])   # no javascript: links
+        self.assertTrue(all(i['ts'] for i in items))
+        self.assertEqual(V.parse_feed(ATOM, 'WORLD')[0]['link'], 'https://example.org/1')
+
+    def test_fetched_kept_and_failures_survived(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            answers = {'air-quality-api': json.dumps(AIR).encode(), 'api.open-meteo.com': json.dumps(WEATHER).encode()}
+            def fetch(url):
+                for k, v in answers.items():
+                    if k in url:
+                        return v
+                if 'bbc' in url:
+                    raise OSError('no route')                     # one feed down: the rest still come in
+                return RSS
+            o = V.Outside(tmp, threaded=False, fetch=fetch)
+            for what in ('weather', 'air', 'news'):
+                o.refresh(what)
+            st = o.state()
+            self.assertEqual(st['weather']['temp'], 27.4); self.assertEqual(st['air']['aqi'], 118)
+            self.assertEqual(len(st['news']), 2); self.assertEqual(st['news'][0]['title'], 'Second story')   # newest first, no repeats
+            self.assertEqual(st['errors'], {})
+            again = V.Outside(tmp, threaded=False, fetch=lambda u: (_ for _ in ()).throw(OSError('offline')))
+            self.assertEqual(again.state()['weather']['temp'], 27.4)       # kept across a restart
+            again.refresh('weather')
+            self.assertEqual(again.state()['weather']['temp'], 27.4)       # a failed fetch keeps the last good one
+            self.assertIn('weather', again.state()['errors'])
+
+
 class OverHTTP(Base):
     def test_the_page_and_the_api(self):
         srv = V.Server(('127.0.0.1', 0), V.handler_for(self.app))
@@ -281,7 +330,7 @@ class OverHTTP(Base):
             self.assertIn('VITHOBA', page); self.assertIn('/api/state', page)
             with urllib.request.urlopen(base + '/fonts/PixelifySans-600.ttf') as r:
                 self.assertEqual(r.headers['Content-Type'], 'font/ttf')
-            for js in ('/look.js', '/sky.js'):                      # the Stone & Inlay ornaments and the real sun and moon
+            for js in ('/look.js', '/sky.js', '/buffer.js'):                      # the Stone & Inlay ornaments and the real sun and moon
                 self.assertIn('src="%s"' % js, page)
                 with urllib.request.urlopen(base + js) as r:
                     self.assertIn('javascript', r.headers['Content-Type']); self.assertGreater(len(r.read()), 2000)
@@ -293,6 +342,8 @@ class OverHTTP(Base):
             with urllib.request.urlopen(req) as r:
                 got = json.loads(r.read())
             self.assertIn('job', got)
+            with urllib.request.urlopen(base + '/api/outside') as r:
+                self.assertIn('place', json.loads(r.read()))
             req = urllib.request.Request(base + '/api/ask', data=b'not json', method='POST')
             with self.assertRaises(urllib.error.HTTPError) as e:
                 urllib.request.urlopen(req)

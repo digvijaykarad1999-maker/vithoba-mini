@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""VITHOBA ON THE MAC MINI, build MM-4: the house brain and the deck in one.
+"""VITHOBA ON THE MAC MINI, build MM-5: the house brain and the deck in one.
 
 One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
   * keeps the memory: every conversation (scrollable, kept), what you told it to remember, and your profile,
     in one file: ~/Vithoba/data/vithoba.db;
   * watches the house: which of your machines answer, every half minute;
+  * looks outside for BUFFER: the weather and air over Baner (Open-Meteo) and the news (a few RSS feeds);
   * serves the deck: the Vithoba page on http://127.0.0.1:7700, shown full screen on this Mac by Vithoba.app,
     and reachable from your own network and Tailscale (the Fold, the G9) - nothing else may open it.
 
@@ -26,6 +27,9 @@ import os
 import plistlib
 import shutil
 import tempfile
+import html
+import email.utils
+import xml.etree.ElementTree as ET
 import re
 import sqlite3
 import socket
@@ -40,7 +44,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-4'
+BUILD = 'MM-5'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -52,6 +56,14 @@ LABEL = 'in.vithoba.mini'
 APP_DIRS = [Path(d) for d in os.environ.get('VITHOBA_APP_DIRS', os.pathsep.join([
     '/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities',
     str(Path.home() / 'Applications')])).split(os.pathsep) if d]
+PLACE = {'name': 'Baner, Pune', 'lat': 18.56, 'lon': 73.79}
+OFFLINE = os.environ.get('VITHOBA_OFFLINE') == '1'
+NEWS_FEEDS = [                                    # (label, address); one that fails is skipped
+    ('PUNE', 'https://indianexpress.com/section/cities/pune/feed/'),
+    ('INDIA', 'https://indianexpress.com/section/india/feed/'),
+    ('THE HINDU', 'https://www.thehindu.com/news/national/feeder/default.rss'),
+    ('WORLD', 'https://feeds.bbci.co.uk/news/world/rss.xml'),
+]
 DEFAULT_PINS = ['Safari', 'Finder', 'Music', 'Photos', 'Notes', 'System Settings']
 
 DEFAULT_MACHINES = [
@@ -590,6 +602,164 @@ class Apps:
             return out.read_bytes() if out.exists() else None
 
 
+# ======================================================================== outside, for BUFFER
+WMO = {0: 'CLEAR', 1: 'MOSTLY CLEAR', 2: 'PARTLY CLOUDY', 3: 'OVERCAST', 45: 'MIST', 48: 'FREEZING MIST',
+       51: 'LIGHT DRIZZLE', 53: 'DRIZZLE', 55: 'HEAVY DRIZZLE', 56: 'FREEZING DRIZZLE', 57: 'FREEZING DRIZZLE',
+       61: 'LIGHT RAIN', 63: 'RAIN', 65: 'HEAVY RAIN', 66: 'FREEZING RAIN', 67: 'FREEZING RAIN',
+       71: 'LIGHT SNOW', 73: 'SNOW', 75: 'HEAVY SNOW', 77: 'SNOW GRAINS', 80: 'SHOWERS', 81: 'HEAVY SHOWERS',
+       82: 'VIOLENT SHOWERS', 85: 'SNOW SHOWERS', 86: 'SNOW SHOWERS', 95: 'THUNDERSTORM', 96: 'THUNDER AND HAIL', 99: 'THUNDER AND HAIL'}
+AQI_BANDS = ((50, 'GOOD'), (100, 'MODERATE'), (150, 'UNHEALTHY FOR SOME'), (200, 'UNHEALTHY'), (300, 'VERY UNHEALTHY'), (10 ** 6, 'HAZARDOUS'))
+COMPASS = ('N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW')
+
+
+def _num(v):
+    try:
+        return None if v is None else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_weather(j):
+    """Open-Meteo forecast JSON -> what BUFFER shows."""
+    c, d = j.get('current') or {}, j.get('daily') or {}
+    first = lambda k: _num((d.get(k) or [None])[0])
+    code = int(_num(c.get('weather_code')) or 0)
+    wd = _num(c.get('wind_direction_10m'))
+    return {'temp': _num(c.get('temperature_2m')), 'feels': _num(c.get('apparent_temperature')),
+            'humidity': _num(c.get('relative_humidity_2m')), 'cloud': _num(c.get('cloud_cover')),
+            'rain': _num(c.get('precipitation')), 'wind': _num(c.get('wind_speed_10m')),
+            'wind_from': COMPASS[int((wd + 22.5) % 360 // 45)] if wd is not None else '',
+            'code': code, 'words': WMO.get(code, 'WEATHER %d' % code),
+            'high': first('temperature_2m_max'), 'low': first('temperature_2m_min'),
+            'rain_chance': first('precipitation_probability_max'), 'uv': first('uv_index_max')}
+
+
+def parse_air(j):
+    c = j.get('current') or {}
+    aqi = _num(c.get('us_aqi'))
+    return {'aqi': aqi, 'pm25': _num(c.get('pm2_5')), 'pm10': _num(c.get('pm10')),
+            'words': next(w for lim, w in AQI_BANDS if aqi is None or aqi <= lim) if aqi is not None else ''}
+
+
+def _clean(text):
+    text = re.sub(r'<[^>]+>', ' ', html.unescape(text or ''))
+    return re.sub(r'\s+', ' ', html.unescape(text)).strip()
+
+
+def parse_feed(data, label):
+    """RSS 2.0 or Atom bytes -> [{title, link, source, ts}]. Only http(s) links are kept."""
+    out = []
+    root = ET.fromstring(data)
+    strip = lambda t: t.split('}', 1)[-1]
+    for it in root.iter():
+        if strip(it.tag) not in ('item', 'entry'):
+            continue
+        f = {strip(ch.tag): ch for ch in it}
+        title = _clean(f['title'].text if 'title' in f else '')
+        link = ''
+        if 'link' in f:
+            link = (f['link'].text or f['link'].get('href') or '').strip()
+        ts = None
+        for k in ('pubDate', 'published', 'updated', 'date'):
+            if k in f and f[k].text:
+                try:
+                    ts = email.utils.parsedate_to_datetime(f[k].text.strip()).timestamp()
+                except (TypeError, ValueError):
+                    try:
+                        from datetime import datetime
+                        ts = datetime.fromisoformat(f[k].text.strip().replace('Z', '+00:00')).timestamp()
+                    except ValueError:
+                        ts = None
+                if ts:
+                    break
+        if title and re.match(r'^https?://', link):
+            out.append({'title': title[:220], 'link': link[:600], 'source': label, 'ts': ts})
+    return out
+
+
+class Outside:
+    """Weather every 15 minutes, air every 30, news every 20, fetched in the background and kept in a file so that
+    BUFFER has something to show straight after a restart. Nothing is fetched in tests or with VITHOBA_OFFLINE=1."""
+    EVERY = {'weather': 900, 'air': 1800, 'news': 1200}
+
+    def __init__(self, home, threaded=True, fetch=None):
+        self.file = Path(home) / 'cache' / 'outside.json'
+        self.lock = threading.Lock()
+        self.fetch = fetch or self._fetch
+        try:
+            self.data = json.loads(self.file.read_text())
+        except Exception:
+            self.data = {}
+        self.data.setdefault('errors', {})
+        if threaded and not OFFLINE:
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def _fetch(self, url):
+        req = urllib.request.Request(url, headers={'User-Agent': 'Vithoba/%s (home dashboard)' % BUILD})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.read(3_000_000)
+
+    def refresh(self, what):
+        try:
+            if what == 'weather':
+                q = urllib.parse.urlencode({'latitude': PLACE['lat'], 'longitude': PLACE['lon'], 'timezone': 'auto', 'forecast_days': 1,
+                    'current': 'temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m',
+                    'daily': 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max'})
+                val = parse_weather(json.loads(self.fetch('https://api.open-meteo.com/v1/forecast?' + q)))
+            elif what == 'air':
+                q = urllib.parse.urlencode({'latitude': PLACE['lat'], 'longitude': PLACE['lon'], 'timezone': 'auto', 'current': 'us_aqi,pm2_5,pm10'})
+                val = parse_air(json.loads(self.fetch('https://air-quality-api.open-meteo.com/v1/air-quality?' + q)))
+            else:
+                items, seen, bad = [], set(), []
+                for label, url in NEWS_FEEDS:
+                    try:
+                        for it in parse_feed(self.fetch(url), label)[:15]:
+                            k = it['title'].lower()
+                            if k not in seen:
+                                seen.add(k); items.append(it)
+                    except Exception as e:
+                        bad.append('%s: %s' % (label, str(e)[:80]))
+                if not items:
+                    raise RuntimeError('; '.join(bad) or 'no headlines')
+                items.sort(key=lambda i: i['ts'] or 0, reverse=True)
+                val = items[:40]
+            with self.lock:
+                self.data[what] = val
+                self.data[what + '_at'] = now()
+                self.data['errors'].pop(what, None)
+        except Exception as e:
+            logging.warning('outside %s: %s', what, e)
+            with self.lock:
+                self.data['errors'][what] = str(e)[:160]
+                self.data[what + '_tried'] = now()
+        self._save()
+
+    def _save(self):
+        try:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.file.with_suffix('.tmp')
+            with self.lock:
+                tmp.write_text(json.dumps(self.data))
+            tmp.replace(self.file)
+        except OSError:
+            pass
+
+    def _loop(self):
+        while True:
+            for what, every in self.EVERY.items():
+                last = max(self.data.get(what + '_at') or 0, (self.data.get(what + '_tried') or 0) - every + 120)
+                if now() - last >= every:
+                    self.refresh(what)
+            time.sleep(30)
+
+    def state(self):
+        with self.lock:
+            d = json.loads(json.dumps(self.data))
+        d['place'] = PLACE['name']
+        d['offline'] = OFFLINE
+        return d
+
+
 def allowed(ip):
     try:
         a = ipaddress.ip_address(ip.split('%')[0])
@@ -607,6 +777,7 @@ class App:
         self.brain = Brain(self.store, ollama or Ollama(), threaded=threaded)
         self.house = House(self.store, threaded=threaded)
         self.apps = Apps(self.store, self.home)
+        self.outside = Outside(self.home, threaded=threaded)
         self.started = now()
 
     def state(self):
@@ -633,6 +804,8 @@ class App:
                 return 200, j.view(_int(query.get('from')) or 0, _int(query.get('tfrom')) or 0)
             if path == '/api/memory':
                 return 200, {'memories': s.memories(), 'profile': s.get('profile', '')}
+            if path == '/api/outside':
+                return 200, self.outside.state()
             if path == '/api/apps':
                 return 200, {'apps': self.apps.all(), 'pins': self.apps.pins()}
             if path == '/api/models':

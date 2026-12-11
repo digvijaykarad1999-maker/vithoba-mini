@@ -291,6 +291,6 @@
     return B;
   }
 
-  window.STONE = { P, apply, scale, dither, drawSky };
+  window.STONE = { P, apply, scale, dither, drawSky, bay, mix, hex, skyColours };
   apply();
 })();

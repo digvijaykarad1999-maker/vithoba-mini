@@ -1,6 +1,6 @@
 import base64, gzip, json, sys
 from pathlib import Path
-BUILD = 'MM-4'; SLUG = 'mm4'   # change both for each new build
+BUILD = 'MM-5'; SLUG = 'mm5'   # change both for each new build
 root = Path(__file__).parent
 files = {}
 for rel in ['vithoba_mini.py', 'test_vithoba_mini.py', 'deck/main.swift'] + \

@@ -1,6 +1,6 @@
 # vithoba-mini
 
-Vithoba on the Mac mini: the house brain and the deck in one. Build MM-4 (11 December 2026): framed scrolling lists, clearer C and 5 in the pixel font (web/fonts/VithobaPixel-600.ttf, made by tools/make_vithoba_pixel.py from Pixelify Sans, OFL). Before that, MM-3: Stone & Inlay pixel look (web/look.js, web/sky.js), the orb on every page, 5 APPS and the RAIL (the Mac's own apps beside Vithoba).
+Vithoba on the Mac mini: the house brain and the deck in one. Build MM-5 (11 December 2026): 6 BUFFER, the river view past eight old towns of Maharashtra on the real clock (web/buffer.js), with the weather and air over Baner from Open-Meteo and news from a few RSS feeds (fetched by the brain, kept in ~/Vithoba/cache/outside.json; VITHOBA_OFFLINE=1 stops it). Before that, MM-4: framed scrolling lists, clearer C and 5 in the pixel font (web/fonts/VithobaPixel-600.ttf, made by tools/make_vithoba_pixel.py from Pixelify Sans, OFL). Before that, MM-3: Stone & Inlay pixel look (web/look.js, web/sky.js), the orb on every page, 5 APPS and the RAIL (the Mac's own apps beside Vithoba).
 
 - `vithoba_mini.py` — the brain (Ollama), the memory (SQLite in ~/Vithoba/data), the house watch and the web server (port 7700, own network and Tailscale only). Standard library only; runs on macOS's Python 3.9.
 - `web/` — the deck page (BRAIN, ASK, MEMORY, HOUSE) and its fonts.
