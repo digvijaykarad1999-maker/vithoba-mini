@@ -63,7 +63,7 @@ button, input, textarea { font: inherit; color: inherit; }
 .box.q::before { display: none; }
 
 /* the header plates */
-.head { display: grid; grid-template-columns: 22% 1fr 15% 17%; gap: var(--gap); }
+.head { display: grid; grid-template-columns: 21% 1fr 20% 15%; gap: var(--gap); }
 .title { display: flex; align-items: center; gap: calc(var(--u) * 1.2); padding: calc(var(--u)*.6) calc(var(--u)*1.4); }
 .title h1 { font-size: calc(var(--u) * 3.1); color: var(--fg); text-shadow: var(--x) var(--x) 0 var(--copper); }
 .title .sub { white-space: nowrap; font-size: calc(var(--u) * .75); line-height: 1.35; color: var(--teal); }
@@ -75,20 +75,26 @@ button, input, textarea { font: inherit; color: inherit; }
 .info .sky { position: absolute; right: calc(var(--x) * 4); top: calc(var(--x) * 4); height: calc(100% - var(--x) * 8); width: 43%;
              border-left: var(--x) solid var(--gold2); image-rendering: pixelated; }
 .menu { padding: calc(var(--u)*.7) calc(var(--u)*1.3); }
-.menu .k { font-size: calc(var(--u) * 1.5); color: var(--ivory); }
+.menu { cursor: pointer; overflow: hidden; }
+.menu .k { font-size: calc(var(--u) * 1.5); color: var(--ivory); max-width: 52%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .s { max-width: 52%; }
+.menu .mph { color: var(--pophali); font-size: calc(var(--u) * .78); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu .mini { position: absolute; right: calc(var(--x) * 4); top: calc(var(--x) * 4); height: calc(100% - var(--x) * 8); width: 46%;
+              border-left: var(--x) solid var(--gold2); image-rendering: pixelated; background: #0b0a09; }
 .menu .s { color: var(--dim); font-size: calc(var(--u) * .8); margin-top: calc(var(--u)*.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clock { padding: calc(var(--u)*.6) calc(var(--u)*1.3); }
 .clock .t { font-size: calc(var(--u) * 2.9); color: var(--teal); line-height: 1.05; }
 .clock .s { color: var(--fg); font-size: calc(var(--u) * .8); margin-top: calc(var(--u)*.3); white-space: nowrap; }
 
 /* the tabs: framed plaques (the Pi's plaque) with beads along the top; the open one is gold with a teal bar */
-.tabs { display: grid; grid-template-columns: repeat(4, 1fr) 1.3fr; gap: var(--gap); }
+.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) auto; gap: var(--gap); }
 .tab { display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; position: relative;
        padding: calc(var(--u)*.75) calc(var(--u)*1.2) calc(var(--u)*.6) calc(var(--u)*1.5);
        background: var(--o-beads) calc(var(--x) * 2) var(--x) / calc(var(--x) * 6) calc(var(--x) * 4) repeat-x, var(--panel2);
        border: var(--x) solid var(--line); box-shadow: var(--x) var(--x) 0 #030303; }
 .tab::before { content: ''; position: absolute; left: calc(var(--x) * 3); top: calc(var(--x) * 6); bottom: calc(var(--x) * 3); width: calc(var(--x) * 2); background: var(--faint); }
-.tab .n { font-size: calc(var(--u) * 1.5); color: var(--dim); }
+.tab .n { font-size: calc(var(--u) * 1.35); color: var(--dim); white-space: nowrap; }
+.tab .w { white-space: nowrap; margin-left: calc(var(--u) * .5); }
 .tab .w { color: var(--faint); font-size: calc(var(--u) * .72); font-family: 'Pix'; letter-spacing: .08em; }
 .tab:hover .n { color: var(--soft); }
 .tab.on { border-color: var(--gold); background: var(--o-beads) calc(var(--x) * 2) var(--x) / calc(var(--x) * 6) calc(var(--x) * 4) repeat-x,
@@ -99,9 +105,9 @@ button, input, textarea { font: inherit; color: inherit; }
 /* the deck's own window buttons, shown only inside Vithoba.app */
 .wctl { display: none; align-items: center; justify-content: flex-end; gap: calc(var(--u)*.45); }
 body.app .wctl { display: flex; } body.app .tabnote { display: none; }
-.wb { display: inline-flex; align-items: center; gap: calc(var(--u)*.45); font-size: calc(var(--u)*.8); padding: calc(var(--u)*.5) calc(var(--u)*.7); }
+.wb { display: inline-flex; align-items: center; gap: calc(var(--u)*.4); font-size: calc(var(--u)*.72); padding: calc(var(--u)*.5) calc(var(--u)*.55); }
 .ic { display: inline-block; width: calc(var(--x) * 7); height: calc(var(--x) * 7); background: var(--o-i-min) 0 0 / 100% 100%; }
-.ic.win { background-image: var(--o-i-win); } .ic.full { background-image: var(--o-i-full); } .ic.x { background-image: var(--o-i-x); }
+.ic.win { background-image: var(--o-i-win); } .ic.rail { background-image: var(--o-i-rail); } .ic.full { background-image: var(--o-i-full); } .ic.x { background-image: var(--o-i-x); }
 .rule { height: calc(var(--x) * 9); background: var(--o-band) 0 0 / calc(var(--x) * 96) calc(var(--x) * 9) repeat-x; }
 .brail { height: calc(var(--x) * 12); margin: 0 calc(-1 * var(--gap)); background: var(--o-meander) 0 0 / calc(var(--x) * 24) calc(var(--x) * 12) repeat-x; }
 
@@ -225,6 +231,64 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
 .mem .t { line-height: 1.45; } .mem .m { color: var(--faint); font-size: calc(var(--u)*.72); margin-top: .2em; }
 .addmem { display: grid; grid-template-columns: 1fr auto; gap: calc(var(--u)*.6); margin-top: calc(var(--u)*.8); }
 .addmem input, .field { padding: calc(var(--u)*.5) calc(var(--u)*.8); }
+/* 5 APPS: the Mac's own apps, their icons shown as pixel art */
+#apps { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 6.4), 1fr)); gap: calc(var(--u) * .5); margin-top: calc(var(--u) * .8); align-content: start; }
+#running, #allapps { flex: 1; min-height: 0; }
+.grid .empty { grid-column: 1 / -1; }
+.gap2 { margin-top: calc(var(--u) * 1.2); }
+.app { position: relative; display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * .35); padding: calc(var(--u) * .5) calc(var(--u) * .2);
+       background: transparent; border: var(--x) solid transparent; cursor: pointer; min-width: 0; }
+.app:hover { border-color: var(--gold2); background: var(--panel2); }
+.app.front { border-color: var(--teal3); }
+.app img, .app .ph { width: calc(32px * var(--ip, 2)); height: calc(32px * var(--ip, 2)); image-rendering: pixelated; }
+.app .ph { display: flex; align-items: center; justify-content: center; background: var(--panel3); border: var(--x) solid var(--gold2); color: var(--pophali);
+           font-family: 'Pix'; font-size: calc(var(--x) * 10); }
+.app .nm { font-size: calc(var(--u) * .72); color: var(--soft); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .pin { position: absolute; right: calc(var(--x) * 2); top: calc(var(--x) * 2); width: calc(var(--x) * 7); height: calc(var(--x) * 7); background: var(--o-gem) 0 0 / 100% 100%; }
+.app.dim { opacity: .45; }
+.pinning .app { border-color: var(--line); border-style: dashed; }
+.appbar { display: grid; grid-template-columns: 1fr auto; gap: calc(var(--u) * .6); margin-top: calc(var(--u) * 1); }
+/* THE RAIL */
+.railv { display: none; }
+body.rail { --u: min(4vw, 1.3vh); }
+body.rail .frame, body.rail .side { display: none; }
+body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(var(--x) * 3) calc(var(--x) * 2);
+                   grid-template-rows: auto auto minmax(0, .9fr) minmax(0, 1.15fr) minmax(0, 1.35fr) auto auto auto; gap: var(--gap); }
+.railv .frieze { margin: 0 calc(var(--x) * -3); }
+.rhead { padding: calc(var(--u) * .7) calc(var(--u) * 1.1); overflow: hidden; }
+.rtop { display: flex; justify-content: space-between; align-items: baseline; }
+.rt { font-size: calc(var(--u) * 2.2); text-shadow: var(--x) var(--x) 0 var(--copper); }
+.rclock { font-size: calc(var(--u) * 2); color: var(--teal); }
+.rdate { color: var(--ivory); font-family: 'Pix'; font-size: calc(var(--u) * .95); margin-top: calc(var(--u) * .2); }
+.rsky { display: block; width: 100%; height: calc(var(--u) * 6); margin-top: calc(var(--u) * .5); border: var(--x) solid var(--gold2); image-rendering: pixelated; }
+.rsl { color: var(--gold2); font-size: calc(var(--u) * .75); margin-top: calc(var(--u) * .3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rorb { cursor: pointer; overflow: hidden; }
+.rorb::before { display: none; }
+.rorb canvas { position: absolute; inset: calc(var(--R) + var(--x) * 2); width: calc(100% - var(--R) * 2 - var(--x) * 4); height: calc(100% - var(--R) * 2 - var(--x) * 4); image-rendering: pixelated; }
+.rphase { position: absolute; left: 0; right: 0; bottom: calc(var(--R) + var(--u) * .5); text-align: center; }
+.rphase .p { font-size: calc(var(--u) * 1.5); color: var(--pophali); text-shadow: var(--x) var(--x) 0 #000; }
+.rphase .q { color: var(--soft); font-size: calc(var(--u) * .75); margin-top: calc(var(--u) * .2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 var(--R); }
+.rask, .rapps { padding: calc(var(--R) + var(--u) * .8) calc(var(--R) + var(--u) * .8); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rans { flex: 1; min-height: 0; margin-top: calc(var(--u) * .6); line-height: 1.45; color: var(--soft); font-size: calc(var(--u) * .95); }
+.rans .rq0 { color: var(--pophali); margin-bottom: .4em; }
+.rans .body p { margin-bottom: .5em; }
+.rcomp { display: grid; grid-template-columns: 1fr auto; gap: calc(var(--u) * .5); margin-top: calc(var(--u) * .5); align-items: end; }
+.rcomp textarea { resize: none; padding: calc(var(--u) * .5) calc(var(--u) * .6); line-height: 1.4; max-height: 14vh; }
+.rapps .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--u) * 4.6), 1fr)); gap: calc(var(--u) * .2); margin-top: calc(var(--u) * .4); flex-shrink: 0; }
+.rapps .app { padding: calc(var(--u) * .25) 0; gap: calc(var(--u) * .2); }
+.rapps .app img, .rapps .app .ph { width: calc(var(--x) * 16); height: calc(var(--x) * 16); }
+.rapps .app .nm { font-size: calc(var(--u) * .62); }
+.rapps .gap2 { margin-top: calc(var(--u) * .6); }
+.rlist { flex: 1; min-height: 0; margin-top: calc(var(--u) * .5); }
+.rrow { display: flex; align-items: center; gap: calc(var(--u) * .6); padding: calc(var(--u) * .3) calc(var(--u) * .4); cursor: pointer; border-left: calc(var(--x) * 2) solid transparent; }
+.rrow:hover { background: var(--panel2); }
+.rrow.front { border-left-color: var(--teal); color: var(--teal); }
+.rrow img, .rrow .ph { width: calc(var(--x) * 11); height: calc(var(--x) * 11); image-rendering: pixelated; flex-shrink: 0; }
+.rrow .ph { background: var(--panel3); border: var(--x) solid var(--gold2); }
+.rrow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rbtns { display: grid; grid-template-columns: 1fr auto auto; gap: calc(var(--u) * .5); }
+.rnote { color: var(--saffron); font-size: calc(var(--u) * .75); min-height: 1em; line-height: 1.35; }
 /* 4 HOUSE */
 #house { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u)*.7) calc(var(--u)*1.2); margin-top: calc(var(--u)*1.2); }
@@ -255,7 +319,7 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
     <div class="box q title"><h1 class="pix">VITHOBA</h1><div class="sub">MAC&nbsp;MINI<br><span id="ver">MM-2</span><b class="pix">HOUSE</b><b class="pix">BRAIN</b></div></div>
     <div class="box q info"><div class="date pix" id="date">…</div>
       <div class="line" id="hline">WAKING…</div><div class="line s2" id="skyline">&nbsp;</div><canvas class="sky" id="sky"></canvas></div>
-    <div class="box q menu"><div class="k pix" id="macname">MAC MINI</div><div class="s" id="macline">…</div></div>
+    <div class="box q menu" id="minibox" title="THE BRAIN"><div class="k pix" id="macname">MAC MINI</div><div class="s" id="macline">…</div><div class="s mph pix" id="miniphase">…</div><canvas class="mini" id="mini"></canvas></div>
     <div class="box q clock"><div class="t pix" id="clock">--:--:--</div><div class="s" id="uptime">…</div></div>
   </div>
   <div class="tabs">
@@ -263,8 +327,9 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
     <div class="tab" data-page="ask"><span class="n pix">2 ASK</span><span class="w">TALK</span></div>
     <div class="tab" data-page="memory"><span class="n pix">3 MEMORY</span><span class="w">SMRITI</span></div>
     <div class="tab" data-page="house"><span class="n pix">4 HOUSE</span><span class="w">MANDALA</span></div>
-    <div class="tabnote">CONTROL + 1 · 2 · 3 · 4 TO CHANGE PAGE</div>
-    <div class="wctl"><button class="btn wb" id="w-min" title="Minimise (Command + M)"><i class="ic min"></i>MINIMISE</button><button class="btn wb" id="w-win" title="Window or full screen (Control + Command + F)"><i class="ic win"></i>WINDOW</button><button class="btn wb warn" id="w-close" title="Close the deck; the brain keeps running (Command + Q)"><i class="ic x"></i>CLOSE</button></div>
+    <div class="tab" data-page="apps"><span class="n pix">5 APPS</span><span class="w">PETH</span></div>
+    <div class="tabnote">CONTROL + 1 – 5 TO CHANGE PAGE</div>
+    <div class="wctl"><button class="btn wb" id="w-min" title="Minimise (Command + M)"><i class="ic min"></i>MINIMISE</button><button class="btn wb" id="w-rail" title="Vithoba as a rail at the left, the Mac's apps beside it (Control + Command + R)"><i class="ic rail"></i>RAIL</button><button class="btn wb" id="w-win" title="Window or full screen (Control + Command + F)"><i class="ic win"></i>WINDOW</button><button class="btn wb warn" id="w-close" title="Close the deck; the brain keeps running (Command + Q)"><i class="ic x"></i>CLOSE</button></div>
   </div>
   <div class="rule"></div>
   <div class="pages">
@@ -325,9 +390,36 @@ details.thought div { white-space: pre-wrap; padding: calc(var(--u)*.5) 0 0 calc
         <div class="machines scroll" id="machines"></div>
         <div class="row-end"><span class="w" id="houseinfo">Checked every half minute.</span><button class="btn" id="editmach">CHANGE</button></div></div>
     </section>
+    <!-- 5 APPS -->
+    <section class="page" id="apps">
+      <div class="box card"><div class="lbl pix">PINNED<small>also on the rail</small></div>
+        <div class="w" id="appsw">Open any app and Vithoba becomes a rail down the left of the screen, with the app beside it and the Mac's menu bar and Dock back. FULL VITHOBA on the rail brings this screen back.</div>
+        <div class="grid" id="pinned"></div>
+        <div class="lbl pix gap2">OPEN NOW<small id="runn"></small></div>
+        <div class="grid scroll" id="running"></div>
+        <div class="note" id="appnote"></div></div>
+      <div class="box card"><div class="lbl pix">ALL APPS<small id="appsn"></small></div>
+        <div class="appbar"><input id="appq" class="field" placeholder="Find an app…" autocomplete="off"><button class="btn" id="pinmode">CHOOSE PINNED</button></div>
+        <div class="grid scroll all" id="allapps"></div></div>
+    </section>
   </div>
   <div class="brail"></div>
-  <div class="foot"><span id="foot">VITHOBA ON THE MAC MINI</span><span id="footr">THE BRAIN AND THE DECK IN ONE</span><span id="footk">CONTROL + 1 · 2 · 3 · 4 TO CHANGE PAGE</span></div>
+  <div class="foot"><span id="foot">VITHOBA ON THE MAC MINI</span><span id="footr">THE BRAIN AND THE DECK IN ONE</span><span id="footk">CONTROL + 1 – 5 TO CHANGE PAGE</span></div>
+</div>
+<!-- THE RAIL: Vithoba down the left of the screen, the Mac's own apps beside it (inside Vithoba.app only) -->
+<div class="railv" id="railv">
+  <div class="frieze"></div>
+  <div class="box q rhead"><div class="rtop"><span class="pix rt">VITHOBA</span><span class="pix rclock" id="rclock">--:--</span></div>
+    <div class="rdate" id="rdate"></div><canvas class="rsky" id="sky2"></canvas><div class="rsl" id="skyline2">&nbsp;</div></div>
+  <div class="box rorb" id="rorb" title="Back to Vithoba, page 1"><canvas id="orb2"></canvas>
+    <div class="rphase"><div class="p pix" id="rphase">…</div><div class="q" id="rphaseq"></div></div></div>
+  <div class="box rask"><div class="lbl pix">ASK</div><div class="rans scroll" id="rans"></div>
+    <div class="rcomp"><textarea id="rq" rows="2" placeholder="Ask Vithoba…"></textarea><button class="btn big" id="rsend">ASK</button></div></div>
+  <div class="box rapps"><div class="lbl pix">PINNED</div><div class="grid" id="rpins"></div>
+    <div class="lbl pix gap2">OPEN NOW</div><div class="rlist scroll" id="rrun"></div></div>
+  <div class="rbtns"><button class="btn big" id="rfull">FULL VITHOBA</button><button class="btn" id="rfit" title="Put the app in front beside the rail">FIT BESIDE</button><button class="btn" id="rmin" title="Hide Vithoba (the Dock icon brings it back)"><i class="ic min"></i></button></div>
+  <div class="rnote" id="rnote"></div>
+  <div class="brail"></div>
 </div>
 <script>
 'use strict';
@@ -346,24 +438,27 @@ async function api(path, body) {
 }
 
 // ---------------------------------------------------------------- pages and keys
-const PAGES = ['brain', 'ask', 'memory', 'house'];
+const PAGES = ['brain', 'ask', 'memory', 'house', 'apps'];
 function show(p) {
   page = p;
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.page === p));
   document.querySelectorAll('.page').forEach(s => s.classList.toggle('on', s.id === p));
   if (p === 'ask') { loadChats(); setTimeout(() => $('q').focus(), 30); }
   if (p === 'memory') loadMemory();
+  if (p === 'apps') loadApps();
   fitAll();
 }
 document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.page)));
 addEventListener('keydown', e => {
   const typing = /^(TEXTAREA|INPUT)$/.test(document.activeElement && document.activeElement.tagName);
-  if ((e.ctrlKey || e.metaKey) && /^[1-4]$/.test(e.key)) { e.preventDefault(); show(PAGES[+e.key - 1]); return; }
+  if ((e.ctrlKey || e.metaKey) && /^[1-5]$/.test(e.key)) { e.preventDefault(); show(PAGES[+e.key - 1]); return; }
   if (e.key === 'Escape' && typing) { document.activeElement.blur(); return; }
   if (typing) return;
-  if (/^[1-4]$/.test(e.key)) show(PAGES[+e.key - 1]);
-  else if (e.key === 'ArrowRight') show(PAGES[(PAGES.indexOf(page) + 1) % 4]);
-  else if (e.key === 'ArrowLeft') show(PAGES[(PAGES.indexOf(page) + 3) % 4]);
+  if (document.body.classList.contains('rail')) return;
+  if (/^[1-5]$/.test(e.key)) show(PAGES[+e.key - 1]);
+  else if (e.key === 'ArrowRight') show(PAGES[(PAGES.indexOf(page) + 1) % 5]);
+  else if (e.key === 'ArrowLeft') show(PAGES[(PAGES.indexOf(page) + 4) % 5]);
+  else if (page === 'apps' && e.key.length === 1 && !e.ctrlKey && !e.metaKey) { $('appq').focus(); }
   else if (page === 'ask' && e.key.length === 1 && !e.ctrlKey && !e.metaKey) { $('q').focus(); }
 });
 
@@ -431,6 +526,8 @@ function render() {
   });
   if (!rec.children.length) rec.append(el('div', 'empty', 'Nothing yet.'));
   renderModels(b); renderHouse();
+  $('miniphase').textContent = $('phase').textContent; $('rphase').textContent = $('phase').textContent;
+  $('rphaseq').textContent = $('phaseq').textContent;
   $('foot').textContent = 'VITHOBA ' + S.build + ' ON ' + (m.name || 'THE MAC MINI').toUpperCase() + ' · ' + (m.cores || '?') + ' CORES';
 }
 let lastNow = '';
@@ -550,6 +647,9 @@ const deckApp = what => { if (bridge) bridge.postMessage(what); };
 let appMode = 'full';
 window.vithobaApp = mode => {          // Vithoba.app says how it is showing the page
   appMode = mode; document.body.classList.add('app');
+  const wasRail = document.body.classList.contains('rail');
+  document.body.classList.toggle('rail', mode === 'rail');
+  if (wasRail !== (mode === 'rail')) { STONE.apply(); requestAnimationFrame(fitAll); if (mode === 'rail') loadApps(); }
   const b = $('w-win'); b.lastChild.textContent = mode === 'window' ? 'FULL SCREEN' : 'WINDOW';
   b.firstChild.className = 'ic ' + (mode === 'window' ? 'full' : 'win');
 };
@@ -557,6 +657,98 @@ if (bridge) { document.body.classList.add('app'); deckApp('hello'); }
 $('w-min').onclick = () => deckApp('minimise');
 $('w-win').onclick = () => deckApp(appMode === 'window' ? 'full' : 'window');
 $('w-close').onclick = () => deckApp('close');
+$('w-rail').onclick = () => deckApp('rail');
+$('rfull').onclick = () => deckApp('full');
+$('rfit').onclick = () => deckApp('dock');
+$('rmin').onclick = () => deckApp('minimise');
+$('rorb').onclick = () => { show('brain'); deckApp('full'); };
+$('minibox').onclick = () => show('brain');
+
+// ---------------------------------------------------------------- 5 APPS and the rail's apps
+let APPS = [], PINS = [], RUNNING = null, pinning = false, noteTimer = null;
+window.vithobaRunning = list => { RUNNING = list || []; renderApps(); };
+window.vithobaNote = text => {
+  [$('rnote'), $('appnote')].forEach(n => n.textContent = text);
+  clearTimeout(noteTimer); noteTimer = setTimeout(() => [$('rnote'), $('appnote')].forEach(n => n.textContent = ''), 12000);
+};
+async function loadApps() {
+  try { const r = await api('/api/apps'); APPS = r.apps; PINS = r.pins; } catch (e) { APPS = []; }
+  renderApps();
+}
+function appTile(a, opts) {
+  const b = el('button', 'app' + (opts.front ? ' front' : '') + (opts.dim ? ' dim' : ''));
+  b.title = a.name;
+  const img = el('img'); img.alt = ''; img.loading = 'lazy';
+  img.onerror = () => img.replaceWith(el('div', 'ph', (a.name || '?').slice(0, 1).toUpperCase()));
+  img.src = '/api/icon?path=' + encodeURIComponent(a.path);
+  b.append(img, el('div', 'nm', a.name));
+  if (opts.pinned) b.append(el('i', 'pin'));
+  b.onclick = opts.click;
+  return b;
+}
+function openApp(a) {
+  if (!bridge) { window.vithobaNote('Apps open on the Mac mini itself: use Vithoba on its own screen.'); return; }
+  deckApp('open:' + a.path);
+}
+async function togglePin(a) {
+  PINS = PINS.includes(a.path) ? PINS.filter(p => p !== a.path) : PINS.concat([a.path]);
+  try { PINS = (await api('/api/pins', { pins: PINS })).pins; } catch (e) {}
+  renderApps();
+}
+function renderApps() {
+  const byPath = {}; APPS.forEach(a => byPath[a.path] = a);
+  const pinned = PINS.map(p => byPath[p] || { name: p.split('/').pop().replace(/\.app$/, ''), path: p });
+  const q = $('appq').value.trim().toLowerCase();
+  const fill = (box, list, opts) => { box.replaceChildren(...list.map(a => appTile(a, opts(a)))); };
+  fill($('pinned'), pinned, a => ({ click: () => pinning ? togglePin(a) : openApp(a), pinned: pinning }));
+  fill($('rpins'), pinned, a => ({ click: () => openApp(a) }));
+  if (!pinned.length) $('pinned').append(el('div', 'empty', 'None yet: CHOOSE PINNED, then click apps.'));
+  const all = APPS.filter(a => !q || a.name.toLowerCase().includes(q));
+  fill($('allapps'), all, a => ({ click: () => pinning ? togglePin(a) : openApp(a), pinned: PINS.includes(a.path) }));
+  $('appsn').textContent = APPS.length ? APPS.length + ' on this Mac' : '';
+  $('pinmode').textContent = pinning ? 'DONE' : 'CHOOSE PINNED';
+  $('apps').classList.toggle('pinning', pinning);
+  const run = $('running'), rr = $('rrun'); run.replaceChildren(); rr.replaceChildren();
+  if (RUNNING == null) { run.append(el('div', 'empty', 'Shown on the Mac mini\'s own screen.')); $('runn').textContent = ''; return; }
+  $('runn').textContent = RUNNING.length + ' open';
+  RUNNING.forEach(a => {
+    const show = () => deckApp('show:' + a.pid);
+    run.append(appTile(a, { click: show, front: a.front }));
+    const row = el('div', 'rrow' + (a.front ? ' front' : '')), img = el('img');
+    img.onerror = () => img.replaceWith(el('div', 'ph')); img.src = '/api/icon?path=' + encodeURIComponent(a.path);
+    row.append(img, el('span', null, a.name)); row.onclick = show; rr.append(row);
+  });
+  if (!RUNNING.length) { run.append(el('div', 'empty', 'Nothing open.')); rr.append(el('div', 'empty', 'Nothing open.')); }
+}
+$('appq').addEventListener('input', renderApps);
+$('appq').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { const f = APPS.filter(a => a.name.toLowerCase().includes($('appq').value.trim().toLowerCase()))[0]; if (f && !pinning) openApp(f); }
+});
+$('pinmode').onclick = () => { pinning = !pinning; renderApps(); };
+
+// ---------------------------------------------------------------- ASK on the rail: one running conversation
+let railChat = null;
+async function railAsk() {
+  const q = $('rq').value.trim(); if (!q || asking) return;
+  $('rq').value = '';
+  const box = $('rans'); box.replaceChildren(el('div', 'rq0', q));
+  const body = el('div', 'body'); box.append(body);
+  let r;
+  try { r = await api('/api/ask', { text: q, chat: railChat, think: false, from: 'mac mini rail' }); }
+  catch (e) { body.textContent = 'NOT ASKED: ' + e.message; return; }
+  railChat = r.chat; asking = r.job; $('rsend').textContent = 'STOP';
+  let text = '';
+  while (true) {
+    let j; try { j = await api('/api/job?id=' + r.job + '&from=' + text.length + '&tfrom=999999999'); } catch (e) { await sleep(500); continue; }
+    if (j.text) { text += j.text; body.innerHTML = md(text); box.scrollTop = box.scrollHeight; }
+    if (!text) body.textContent = 'thinking · ' + j.elapsed.toFixed(0) + ' s';
+    if (j.done) break;
+    await sleep(160);
+  }
+  asking = null; $('rsend').textContent = 'ASK';
+}
+$('rsend').onclick = () => asking ? api('/api/stop', {}) : railAsk();
+$('rq').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); railAsk(); } });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const nearBottom = e => e.scrollHeight - e.scrollTop - e.clientHeight < 160;
 function setBusy(b) { $('send').textContent = b ? 'STOP' : 'ASK'; $('send').classList.toggle('warn', b); }
@@ -654,12 +846,18 @@ $('editmach').onclick = async () => {
 
 // ---------------------------------------------------------------- the orb (from the MacBook's BRAIN, now on the Mac mini)
 const cv = $('orb'), cx = cv.getContext('2d'), sky = $('sky'), sx = sky.getContext('2d');
+const mcv = $('mini'), mcx = mcv.getContext('2d'), rcv = $('orb2'), rcx = rcv.getContext('2d'), sky2 = $('sky2'), sx2 = sky2.getContext('2d');
+let MW = 0, MH = 0, RW = 0, RH = 0;
 // Both canvases are drawn small, in ornament pixels, and shown enlarged with no smoothing: true pixel art.
 let W = 0, H = 0, OP = 3, SP = 2, lastSky = 0, skyText = 0;
 function fitAll() {
   OP = STONE.apply(); SP = Math.max(1, OP - 1);
   const r = cv.getBoundingClientRect(); W = Math.max(1, Math.round(r.width / OP)); H = Math.max(1, Math.round(r.height / OP)); cv.width = W; cv.height = H;
   const q = sky.getBoundingClientRect(); sky.width = Math.max(1, Math.round(q.width / SP)); sky.height = Math.max(1, Math.round(q.height / SP));
+  const size = (c, s) => { const b = c.getBoundingClientRect(); const w = Math.round(b.width / s), h = Math.round(b.height / s); if (w > 1 && h > 1) { c.width = w; c.height = h; return [w, h]; } return [0, 0]; };
+  if (!r.width) W = 0;
+  [MW, MH] = size(mcv, OP); [RW, RH] = size(rcv, OP);
+  const q2 = sky2.getBoundingClientRect(); if (q2.width) { sky2.width = Math.round(q2.width / SP); sky2.height = Math.max(1, Math.round(q2.height / SP)); }
   cx.imageSmoothingEnabled = false; lastSky = 0;
 }
 addEventListener('resize', fitAll);
@@ -671,10 +869,10 @@ let ripples = [], sparks = [], lastPieces = 0, lastJob = null, ph = 0, last = pe
 function feed(b) {
   target.phase = b.phase;
   const j = b.job, pieces = j ? j.pieces : 0;
-  if (j && j.id !== lastJob) { lastJob = j.id; lastPieces = 0; ripples.push({ r: 0, a: .9, w: 3, c: C.teal }); }
+  if (j && j.id !== lastJob) { lastJob = j.id; lastPieces = 0; ripples.push({ f: 0, a: .9, w: 2, c: C.teal }); }
   const fresh = Math.max(0, pieces - lastPieces); lastPieces = pieces;
   for (let i = 0; i < Math.min(fresh, 5); i++) {
-    ripples.push({ r: 0, a: .55, w: 1.6, c: i % 2 ? C.gold : C.pop, delay: i * .03 });
+    ripples.push({ f: 0, a: .55, w: 1, c: i % 2 ? C.gold : C.pop, delay: i * .03 });
     for (let k = 0; k < 2; k++) sparks.push({ ang: Math.random() * 6.283, d: 1, v: .25 + Math.random() * .5, life: 1, c: Math.random() < .5 ? C.pop : C.ivory });
   }
   if (ripples.length > 48) ripples.splice(0, ripples.length - 48);
@@ -688,10 +886,22 @@ function frame(now) {
   const L = LOOK[target.phase] || LOOK.idle, k = 1 - Math.pow(.02, dt);
   cur.e = lerp(cur.e, L.e, k); cur.s = lerp(cur.s, L.s, k); cur.mix = cur.mix.map((v, i) => lerp(v, L.mix[i], k));
   ph += dt * cur.s;
-  const t = now / 1000, E = cur.e;
-  if (page === 'brain' && W > 0) {
+  const t = now / 1000;
+  for (const rp of ripples) { if (rp.delay > 0) { rp.delay -= dt; continue; } rp.f += dt * (.45 + 1.1 * cur.e); rp.a -= dt * .55; }
+  ripples = ripples.filter(r => r.a > 0);
+  for (const s of sparks) { s.d += dt * s.v * (1 + cur.e); s.life -= dt * .7; }
+  sparks = sparks.filter(s => s.life > 0);
+  const railed = document.body.classList.contains('rail');
+  if (!railed && page === 'brain' && W > 0) drawOrb(cx, W, H, t, .2);
+  if (!railed && MW > 0) drawOrb(mcx, MW, MH, t, .3);          // the small orb in the header, on every page
+  if (railed && RW > 0) drawOrb(rcx, RW, RH, t, .24);          // the orb on the rail
+  if (now - lastSky > 500) { lastSky = now; drawSky(t); }
+  requestAnimationFrame(frame);
+}
+// the orb, drawn into any of its canvases (k: its size against the canvas)
+function drawOrb(cx, W, H, t, k) {
     cx.clearRect(0, 0, W, H);
-    const base = Math.min(W, H) * .2;
+    const base = Math.min(W, H) * k, E = cur.e;
     const ox = W * .5 + Math.sin(t * .37) * E * W * .035 + Math.sin(t * 1.3) * E * 1.5, oy = H * .5 + Math.cos(t * .29) * E * H * .03 + Math.cos(t * 1.7) * E;
     const R = base * (1 + .035 * Math.sin(ph * 1.25) + .05 * E * Math.sin(ph * 3.1));
     const col = blend(cur.mix), deep = target.phase === 'down' ? C.grey : C.gold2;
@@ -723,11 +933,9 @@ function frame(now) {
       cx.restore();
     }
     for (const rp of ripples) {
-      if (rp.delay > 0) { rp.delay -= dt; continue; }
-      rp.r += dt * (60 + 140 * E) / OP; rp.a -= dt * .55; if (rp.a <= 0) continue;
-      cx.strokeStyle = rgba(rp.c, rp.a); cx.lineWidth = rp.w; cx.beginPath(); cx.arc(ox, oy, R + rp.r, 0, 6.283); cx.stroke();
+      if (rp.delay > 0 || rp.a <= 0) continue;
+      cx.strokeStyle = rgba(rp.c, rp.a); cx.lineWidth = rp.w; cx.beginPath(); cx.arc(ox, oy, R * (1 + rp.f), 0, 6.283); cx.stroke();
     }
-    ripples = ripples.filter(r => r.a > 0);
     const N = 140, amp = R * (.015 + .085 * E);
     cx.beginPath();
     for (let i = 0; i <= N; i++) {
@@ -742,25 +950,28 @@ function frame(now) {
     for (let i = 0; i < 5; i++) { cx.strokeStyle = rgba(i % 2 ? C.ivory : C.teal, .07 + .14 * E); cx.lineWidth = 1; cx.beginPath(); cx.ellipse(ox, oy, R * (.25 + i * .16), R * (.95 - i * .1), ph * (.15 + i * .07) * (i % 2 ? 1 : -1), 0, 6.283); cx.stroke(); }
     cx.restore();
     for (const s of sparks) {
-      s.d += dt * s.v * (1 + E); s.life -= dt * .7; if (s.life <= 0) continue;
+      if (s.life <= 0) continue;
       const dd = R * s.d; cx.fillStyle = rgba(s.c, s.life); cx.fillRect(Math.round(ox + Math.cos(s.ang + ph * .1) * dd), Math.round(oy + Math.sin(s.ang + ph * .1) * dd), 1, 1);
     }
     sparks = sparks.filter(s => s.life > 0);
     STONE.dither(cx, W, H);
-  }
-  if (now - lastSky > 500) { lastSky = now; drawSky(t); }
-  requestAnimationFrame(frame);
 }
 const hm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 function drawSky(t) {      // the real sun and moon over Baner, redrawn twice a second
-  const B = STONE.drawSky(sx, sky.width, sky.height, Date.now(), t);
+  const railed = document.body.classList.contains('rail');
+  const B = railed ? STONE.drawSky(sx2, sky2.width, sky2.height, Date.now(), t) : STONE.drawSky(sx, sky.width, sky.height, Date.now(), t);
   if (!B || Date.now() - skyText < 60000) return;
   skyText = Date.now();
   const up = B.sun.alt > -0.833, when = SKY.next(Date.now(), !up), m = B.moon;
   const moon = m.lit < .03 ? 'NEW MOON' : m.lit > .97 ? 'FULL MOON' : 'MOON ' + Math.round(m.lit * 100) + '% ' + (m.waxing ? 'WAXING' : 'WANING');
-  $('skyline').textContent = (when ? (up ? 'SUNSET ' : 'SUNRISE ') + hm(when) + '  ·  ' : '') + moon;
+  $('skyline').textContent = $('skyline2').textContent = (when ? (up ? 'SUNSET ' : 'SUNRISE ') + hm(when) + '  ·  ' : '') + moon;
 }
-function tick() { const d = new Date(); $('clock').textContent = [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, '0')).join(':'); }
+function tick() {
+  const d = new Date(), p2 = v => String(v).padStart(2, '0');
+  $('clock').textContent = [d.getHours(), d.getMinutes(), d.getSeconds()].map(p2).join(':');
+  $('rclock').textContent = p2(d.getHours()) + ':' + p2(d.getMinutes());
+  $('rdate').textContent = d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase().replace(/,/g, '');
+}
 setInterval(tick, 250); tick();
 setInterval(() => { if (page === 'memory' && document.activeElement !== $('profile') && document.activeElement !== $('newmem')) loadMemory(); }, 8000);
 document.fonts.ready.then(fitAll); fitAll();

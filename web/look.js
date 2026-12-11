@@ -138,10 +138,14 @@
   });
 
   // ------------------------------------------------------------------ putting them on the page
-  function scale() { return Math.max(1, Math.min(4, Math.round(Math.min(innerHeight / 480, innerWidth / 850)))); }
+  function scale() {
+    if (document.body && document.body.classList.contains('rail')) return Math.max(1, Math.min(3, Math.round(innerHeight / 700)));
+    return Math.max(1, Math.min(4, Math.round(Math.min(innerHeight / 480, innerWidth / 850))));
+  }
   function apply() {
     const s = document.documentElement.style, p = scale();
     s.setProperty('--p', p);
+    s.setProperty('--ip', Math.max(1, Math.round(p * 2 / 3)));   // app icons: 32 pixels, enlarged a whole number of times
     if (apply.done) return p;
     const u = v => 'url(' + v + ')';
     s.setProperty('--o-paithani', u(paithani()));
@@ -164,6 +168,7 @@
     s.setProperty('--o-i-min', u(tile(7, 7, t => { t.row(5, P.ivory2, 1, 5); t.row(6, P.gold2, 1, 5); })));
     s.setProperty('--o-i-win', ic(t => { t.row(0, P.ivory2); t.row(1, P.ivory2); t.row(6, P.ivory2); t.col(0, P.ivory2); t.col(6, P.ivory2); }));
     s.setProperty('--o-i-full', ic(t => { [[0, 0], [1, 0], [0, 1], [5, 0], [6, 0], [6, 1], [0, 5], [0, 6], [1, 6], [6, 5], [6, 6], [5, 6]].forEach(([x, y]) => t.px(x, y, P.ivory2)); t.px(3, 3, P.gold); }));
+    s.setProperty('--o-i-rail', ic(t => { t.col(0, P.pop); t.col(1, P.pop); t.row(0, P.ivory2, 3, 6); t.row(6, P.ivory2, 3, 6); t.col(3, P.ivory2); t.col(6, P.ivory2); }));
     s.setProperty('--o-i-x', ic(t => { for (let i = 0; i < 7; i++) { t.px(i, i, P.saffron); t.px(6 - i, i, P.saffron); } }));
     apply.done = true;
     return p;

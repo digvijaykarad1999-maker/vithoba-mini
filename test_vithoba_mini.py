@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vithoba MM-2 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
+"""Vithoba MM-3 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
 model, Ollama off, stopping), remembering, the house, who may open it, and the page over real HTTP."""
 import json
 import os
@@ -244,6 +244,30 @@ class Routes(Base):
             self.assertTrue(V.allowed(ip), ip)
         for ip in ('8.8.8.8', '100.128.0.1', '2001:4860::1', 'garbage'):
             self.assertFalse(V.allowed(ip), ip)
+
+
+class MacApps(Base):
+    def test_lists_pins_and_icons(self):
+        root = Path(self.tmp.name) / 'apps'
+        for d, names in (('A', ['Safari', 'Zed', 'Notes']), ('B', ['Safari', 'Music'])):
+            for n in names:
+                (root / d / (n + '.app') / 'Contents').mkdir(parents=True)
+        (root / 'A' / 'readme.txt').write_text('not an app')
+        old = V.APP_DIRS
+        V.APP_DIRS = [root / 'A', root / 'B', root / 'missing']
+        try:
+            a = self.app.apps
+            names = [x['name'] for x in a.all()]
+            self.assertEqual(names, ['Music', 'Notes', 'Safari', 'Zed'], 'sorted, each once, only .app folders')
+            self.assertEqual([Path(p).stem for p in a.pins()], ['Safari', 'Music', 'Notes'], 'the default pins that exist')
+            code, got = self.app.route('POST', '/api/pins', {}, {'pins': [str(root / 'A' / 'Zed.app'), 'rm -rf', 7]})
+            self.assertEqual(got['pins'], [str(root / 'A' / 'Zed.app')])
+            self.assertEqual(self.app.route('GET', '/api/apps', {}, {})[1]['pins'], [str(root / 'A' / 'Zed.app')])
+            for bad in ('', 'relative/X.app', '/etc/passwd', str(root / 'A' / 'readme.txt'), str(root / 'A' / '..' / 'A' / 'Zed.app')):
+                self.assertIsNone(a.icon(bad), bad)
+            a.icon(str(root / 'A' / 'Zed.app'))                        # no icon inside: no picture, and no error
+        finally:
+            V.APP_DIRS = old
 
 
 class OverHTTP(Base):

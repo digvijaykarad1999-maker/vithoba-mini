@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VITHOBA ON THE MAC MINI, build MM-2: the house brain and the deck in one.
+"""VITHOBA ON THE MAC MINI, build MM-3: the house brain and the deck in one.
 
 One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
@@ -23,6 +23,9 @@ import json
 import logging
 import mimetypes
 import os
+import plistlib
+import shutil
+import tempfile
 import re
 import sqlite3
 import socket
@@ -37,7 +40,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-2'
+BUILD = 'MM-3'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -46,6 +49,10 @@ MODELS = ('qwen4:35b-a3b', 'qwen3.8:27b')         # the first one installed is u
 HISTORY = 30                                      # messages of a conversation sent back to the model
 NUM_CTX = 16384
 LABEL = 'in.vithoba.mini'
+APP_DIRS = [Path(d) for d in os.environ.get('VITHOBA_APP_DIRS', os.pathsep.join([
+    '/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities',
+    str(Path.home() / 'Applications')])).split(os.pathsep) if d]
+DEFAULT_PINS = ['Safari', 'Finder', 'Music', 'Photos', 'Notes', 'System Settings']
 
 DEFAULT_MACHINES = [
     {'name': 'The Pi (library)', 'kind': 'pi', 'host': '192.168.1.2', 'port': 22},
@@ -506,6 +513,83 @@ class House:
 
 
 # ======================================================================== the web side
+# ======================================================================== the Mac's own apps
+class Apps:
+    """The apps on this Mac (for the APPS page and the rail), their icons as small pictures, and the pinned ones.
+    Opening an app is done by Vithoba.app itself, on this Mac's screen; this only lists and draws."""
+
+    def __init__(self, store, home):
+        self.store = store
+        self.cache = Path(home) / 'cache' / 'icons'
+        self.lock = threading.Lock()
+
+    def all(self):
+        seen, out = set(), []
+        for d in APP_DIRS:
+            try:
+                items = sorted(d.iterdir())
+            except OSError:
+                continue
+            for p in items:
+                if p.suffix == '.app' and p.is_dir() and p.stem not in seen:
+                    seen.add(p.stem)
+                    out.append({'name': p.stem, 'path': str(p)})
+        out.sort(key=lambda a: a['name'].lower())
+        return out
+
+    def pins(self):
+        saved = self.store.get('pins')
+        if saved:
+            try:
+                return [x for x in json.loads(saved) if isinstance(x, str)][:24]
+            except ValueError:
+                pass
+        by_name = {a['name']: a['path'] for a in self.all()}
+        return [by_name[n] for n in DEFAULT_PINS if n in by_name]
+
+    def set_pins(self, paths):
+        clean = [str(p) for p in paths if isinstance(p, str) and p.endswith('.app')][:24]
+        self.store.put('pins', json.dumps(clean))
+        return clean
+
+    def icon(self, path):
+        """The app's icon as a 32-pixel PNG (shown enlarged on the page, so it reads as pixel art), or None."""
+        p = Path(str(path or ''))
+        if p.suffix != '.app' or not p.is_absolute() or '..' in p.parts or not p.is_dir():
+            return None
+        self.cache.mkdir(parents=True, exist_ok=True)
+        out = self.cache / (re.sub(r'[^A-Za-z0-9]+', '_', str(p)).strip('_')[-140:] + '.png')
+        with self.lock:
+            if out.exists():
+                return out.read_bytes()
+            icns = None
+            try:
+                with open(str(p / 'Contents' / 'Info.plist'), 'rb') as f:
+                    info = plistlib.load(f)
+                name = str(info.get('CFBundleIconFile') or 'AppIcon')
+                for n in (name, name + '.icns', 'AppIcon.icns'):
+                    c = p / 'Contents' / 'Resources' / n
+                    if c.is_file() and c.suffix == '.icns':
+                        icns = c
+                        break
+            except Exception:
+                pass
+            try:
+                if icns and shutil.which('sips'):
+                    subprocess.run(['sips', '-s', 'format', 'png', '-Z', '32', str(icns), '--out', str(out)],
+                                   capture_output=True, timeout=20)
+                if not out.exists() and shutil.which('qlmanage'):      # apps whose icon is only in an asset catalogue
+                    tmp = tempfile.mkdtemp()
+                    subprocess.run(['qlmanage', '-t', '-s', '32', '-o', tmp, str(p)], capture_output=True, timeout=20)
+                    made = Path(tmp) / (p.name + '.png')
+                    if made.exists():
+                        shutil.move(str(made), str(out))
+                    shutil.rmtree(tmp, ignore_errors=True)
+            except Exception:
+                logging.exception('icon for %s', p)
+            return out.read_bytes() if out.exists() else None
+
+
 def allowed(ip):
     try:
         a = ipaddress.ip_address(ip.split('%')[0])
@@ -522,6 +606,7 @@ class App:
         self.store = Store(self.home / 'data' / 'vithoba.db')
         self.brain = Brain(self.store, ollama or Ollama(), threaded=threaded)
         self.house = House(self.store, threaded=threaded)
+        self.apps = Apps(self.store, self.home)
         self.started = now()
 
     def state(self):
@@ -548,6 +633,8 @@ class App:
                 return 200, j.view(_int(query.get('from')) or 0, _int(query.get('tfrom')) or 0)
             if path == '/api/memory':
                 return 200, {'memories': s.memories(), 'profile': s.get('profile', '')}
+            if path == '/api/apps':
+                return 200, {'apps': self.apps.all(), 'pins': self.apps.pins()}
             if path == '/api/models':
                 b.look(force=True)
                 return 200, {'installed': b.installed or [], 'model': b.model(), 'suggested': list(MODELS)}
@@ -588,6 +675,8 @@ class App:
             if path == '/api/chat/delete':
                 s.drop_chat(_int(body.get('id')))
                 return 200, {'ok': True}
+            if path == '/api/pins':
+                return 200, {'pins': self.apps.set_pins(body.get('pins') or [])}
             if path == '/api/machines':
                 return 200, {'machines': self.house.set_machines(body.get('machines') or [])}
         return 404, {'error': 'no such thing'}
@@ -626,6 +715,10 @@ def handler_for(app, web=WEB):
             if not self._guard():
                 return
             u = urllib.parse.urlsplit(self.path)
+            if u.path == '/api/icon':
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+                png = app.apps.icon(q.get('path'))
+                return self._send(200, raw=png, ctype='image/png') if png else self._send(404, {'error': 'no icon'})
             if u.path.startswith('/api/'):
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 try:
