@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vithoba MM-1 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
+"""Vithoba MM-2 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
 model, Ollama off, stopping), remembering, the house, who may open it, and the page over real HTTP."""
 import json
 import os
@@ -257,6 +257,10 @@ class OverHTTP(Base):
             self.assertIn('VITHOBA', page); self.assertIn('/api/state', page)
             with urllib.request.urlopen(base + '/fonts/PixelifySans-600.ttf') as r:
                 self.assertEqual(r.headers['Content-Type'], 'font/ttf')
+            for js in ('/look.js', '/sky.js'):                      # the Stone & Inlay ornaments and the real sun and moon
+                self.assertIn('src="%s"' % js, page)
+                with urllib.request.urlopen(base + js) as r:
+                    self.assertIn('javascript', r.headers['Content-Type']); self.assertGreater(len(r.read()), 2000)
             for bad in ('/../vithoba_mini.py', '/%2e%2e/vithoba_mini.py', '/nothing.html'):
                 with self.assertRaises(urllib.error.HTTPError):
                     urllib.request.urlopen(base + bad)

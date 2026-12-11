@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""VITHOBA ON THE MAC MINI, build MM-1: the house brain and the deck in one.
+"""VITHOBA ON THE MAC MINI, build MM-2: the house brain and the deck in one.
 
 One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
@@ -37,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-1'
+BUILD = 'MM-2'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))

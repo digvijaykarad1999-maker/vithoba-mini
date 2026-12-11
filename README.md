@@ -1,6 +1,6 @@
 # vithoba-mini
 
-Vithoba on the Mac mini: the house brain and the deck in one. Build MM-1 (10 December 2026).
+Vithoba on the Mac mini: the house brain and the deck in one. Build MM-2 (11 December 2026): the Stone & Inlay pixel look brought back (web/look.js draws the ornaments, web/sky.js the real sun and moon).
 
 - `vithoba_mini.py` — the brain (Ollama), the memory (SQLite in ~/Vithoba/data), the house watch and the web server (port 7700, own network and Tailscale only). Standard library only; runs on macOS's Python 3.9.
 - `web/` — the deck page (BRAIN, ASK, MEMORY, HOUSE) and its fonts.
