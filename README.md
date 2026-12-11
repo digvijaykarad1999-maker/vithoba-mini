@@ -1,0 +1,13 @@
+# vithoba-mini
+
+Vithoba on the Mac mini: the house brain and the deck in one. Build MM-1 (10 December 2026).
+
+- `vithoba_mini.py` — the brain (Ollama), the memory (SQLite in ~/Vithoba/data), the house watch and the web server (port 7700, own network and Tailscale only). Standard library only; runs on macOS's Python 3.9.
+- `web/` — the deck page (BRAIN, ASK, MEMORY, HOUSE) and its fonts.
+- `deck/main.swift` — Vithoba.app, the full-screen window, built on the Mac by the installer.
+- `icon/` — the app icon.
+- `test_vithoba_mini.py` — the tests, with a stand-in Ollama: `python3 test_vithoba_mini.py`
+- `installer_template.py` + `build.py` — `python3 build.py` makes `out/install_vithoba_mini_<build>.py`, one file that tests, installs, rolls back or removes.
+
+Change BUILD and SLUG in build.py (and BUILD in vithoba_mini.py) for each new build: MM-2, MM-3…
+See VITHOBA_PROJECT_HANDOVER.md in the project for everything else.

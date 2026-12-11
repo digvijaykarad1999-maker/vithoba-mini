@@ -1,0 +1,787 @@
+#!/usr/bin/env python3
+"""VITHOBA ON THE MAC MINI, build MM-1: the house brain and the deck in one.
+
+One program, nothing to install beyond macOS's own Python and Ollama. It
+  * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
+  * keeps the memory: every conversation (scrollable, kept), what you told it to remember, and your profile,
+    in one file: ~/Vithoba/data/vithoba.db;
+  * watches the house: which of your machines answer, every half minute;
+  * serves the deck: the Vithoba page on http://127.0.0.1:7700, shown full screen on this Mac by Vithoba.app,
+    and reachable from your own network and Tailscale (the Fold, the G9) - nothing else may open it.
+
+    python3 vithoba_mini.py run                 run it in this Terminal (Control and C stops it)
+    python3 vithoba_mini.py check               is everything in place? (changes nothing)
+    python3 vithoba_mini.py autostart on|off    start it whenever you are logged in
+    python3 vithoba_mini.py status              is it running, which model
+
+Settings live in the database and are changed from the deck itself (the model, your profile, the machines).
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import logging
+import mimetypes
+import os
+import re
+import sqlite3
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+BUILD = 'MM-1'
+HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
+WEB = Path(__file__).resolve().parent / 'web'
+PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
+OLLAMA = os.environ.get('VITHOBA_OLLAMA', 'http://127.0.0.1:11434')
+MODELS = ('qwen4:35b-a3b', 'qwen3.8:27b')         # the first one installed is used, until you choose another
+HISTORY = 30                                      # messages of a conversation sent back to the model
+NUM_CTX = 16384
+LABEL = 'in.vithoba.mini'
+
+DEFAULT_MACHINES = [
+    {'name': 'The Pi (library)', 'kind': 'pi', 'host': '192.168.1.2', 'port': 22},
+    {'name': 'Jetson (BenQ deck)', 'kind': 'jetson', 'host': '', 'port': 22},
+    {'name': 'MacBook (old brain)', 'kind': 'mac', 'host': '', 'port': 22},
+    {'name': 'Workstation (Forge, films)', 'kind': 'pc', 'host': '', 'port': 8096},
+    {'name': 'G9 gaming PC', 'kind': 'pc', 'host': '192.168.1.24', 'port': 3389},
+    {'name': 'Fold', 'kind': 'phone', 'host': '', 'port': 0},
+]
+
+REMEMBER = re.compile(r'^\s*(?:please\s+)?remember(?:\s+that)?[\s,:]+(.{3,})$', re.I | re.S)
+ALLOWED = [ipaddress.ip_network(n) for n in ('127.0.0.0/8', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
+                                             '100.64.0.0/10', 'fd7a:115c:a1e0::/48', 'fe80::/10')]
+
+
+def now():
+    return time.time()
+
+
+# ======================================================================== the memory
+class Store:
+    """Everything kept, in one SQLite file. Safe from several threads (one connection, one lock)."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(self.path), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.lock = threading.RLock()
+        with self.lock, self.db:
+            self.db.executescript('''
+                PRAGMA journal_mode=WAL;
+                CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, title TEXT, created REAL, updated REAL);
+                CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY, chat INTEGER, role TEXT, text TEXT,
+                    thinking TEXT DEFAULT '', at REAL, model TEXT DEFAULT '', seconds REAL DEFAULT 0, tokens INTEGER DEFAULT 0,
+                    origin TEXT DEFAULT '');
+                CREATE INDEX IF NOT EXISTS messages_chat ON messages(chat, id);
+                CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY, text TEXT, at REAL, source TEXT);
+                CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+            ''')
+
+    def _q(self, sql, args=(), one=False):
+        with self.lock:
+            cur = self.db.execute(sql, args)
+            rows = cur.fetchall()
+        rows = [dict(r) for r in rows]
+        return (rows[0] if rows else None) if one else rows
+
+    def _w(self, sql, args=()):
+        with self.lock, self.db:
+            return self.db.execute(sql, args).lastrowid
+
+    # settings
+    def get(self, key, default=None):
+        r = self._q('SELECT value FROM settings WHERE key=?', (key,), one=True)
+        return json.loads(r['value']) if r else default
+
+    def put(self, key, value):
+        self._w('INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                (key, json.dumps(value)))
+
+    # conversations
+    def new_chat(self, title):
+        t = now()
+        return self._w('INSERT INTO chats(title, created, updated) VALUES(?, ?, ?)', (title[:80], t, t))
+
+    def chats(self, limit=200):
+        return self._q('''SELECT c.id, c.title, c.created, c.updated, COUNT(m.id) AS n FROM chats c
+                          LEFT JOIN messages m ON m.chat = c.id GROUP BY c.id ORDER BY c.updated DESC LIMIT ?''', (limit,))
+
+    def chat(self, cid):
+        return self._q('SELECT * FROM chats WHERE id=?', (cid,), one=True)
+
+    def messages(self, cid, limit=None):
+        rows = self._q('SELECT * FROM messages WHERE chat=? ORDER BY id', (cid,))
+        return rows[-limit:] if limit else rows
+
+    def add(self, cid, role, text, **kw):
+        mid = self._w('INSERT INTO messages(chat, role, text, thinking, at, model, seconds, tokens, origin) VALUES(?,?,?,?,?,?,?,?,?)',
+                      (cid, role, text, kw.get('thinking', ''), now(), kw.get('model', ''), kw.get('seconds', 0),
+                       kw.get('tokens', 0), kw.get('origin', '')))
+        self._w('UPDATE chats SET updated=? WHERE id=?', (now(), cid))
+        return mid
+
+    def rename(self, cid, title):
+        self._w('UPDATE chats SET title=? WHERE id=?', (title[:80], cid))
+
+    def drop_chat(self, cid):
+        self._w('DELETE FROM messages WHERE chat=?', (cid,))
+        self._w('DELETE FROM chats WHERE id=?', (cid,))
+
+    def answered(self):
+        return self._q("SELECT COUNT(*) AS n FROM messages WHERE role='assistant'", one=True)['n']
+
+    def recent(self, n=6):
+        return self._q('''SELECT q.text AS q, a.text AS a, a.at, a.seconds, a.tokens, a.origin, a.model FROM messages a
+                          JOIN messages q ON q.id = (SELECT MAX(id) FROM messages WHERE chat=a.chat AND id<a.id AND role='user')
+                          WHERE a.role='assistant' ORDER BY a.id DESC LIMIT ?''', (n,))
+
+    # what it knows
+    def memories(self):
+        return self._q('SELECT * FROM memories ORDER BY id')
+
+    def remember(self, text, source='you'):
+        text = ' '.join(text.split())
+        if not text:
+            return None
+        hit = self._q('SELECT id FROM memories WHERE lower(text)=lower(?)', (text,), one=True)
+        return hit['id'] if hit else self._w('INSERT INTO memories(text, at, source) VALUES(?, ?, ?)', (text[:600], now(), source))
+
+    def forget(self, mid):
+        self._w('DELETE FROM memories WHERE id=?', (mid,))
+
+
+# ======================================================================== Ollama
+class Ollama:
+    def __init__(self, base=OLLAMA):
+        self.base = base.rstrip('/')
+
+    def _get(self, path, timeout=3):
+        with urllib.request.urlopen(self.base + path, timeout=timeout) as r:
+            return json.loads(r.read().decode('utf-8'))
+
+    def installed(self):
+        """Names of the models on this Mac, or None when Ollama is not running."""
+        try:
+            return [m.get('name', '') for m in self._get('/api/tags').get('models', [])]
+        except Exception:
+            return None
+
+    def loaded(self):
+        try:
+            return {m.get('name', ''): m.get('size_vram') or m.get('size') or 0 for m in self._get('/api/ps').get('models', [])}
+        except Exception:
+            return {}
+
+    def stream(self, model, messages, think, emit, stop):
+        """Ask, and hand every piece to emit(kind, text) as it comes ('think' or 'say'). Returns (tokens, seconds)."""
+        body = {'model': model, 'messages': messages, 'stream': True, 'think': bool(think), 'keep_alive': -1,
+                'options': {'num_ctx': NUM_CTX, 'temperature': 0.6 if think else 0.4}}
+        data = json.dumps(body).encode('utf-8')
+        req = urllib.request.Request(self.base + '/api/chat', data=data, method='POST', headers={'Content-Type': 'application/json'})
+        try:
+            r = urllib.request.urlopen(req, timeout=600)
+        except urllib.error.HTTPError as e:
+            said = (e.read(600) or b'').decode('utf-8', 'replace')
+            if e.code == 400 and 'think' in said:                  # a model that cannot think aloud: ask plainly
+                body['think'] = False
+                req = urllib.request.Request(self.base + '/api/chat', data=json.dumps(body).encode('utf-8'), method='POST',
+                                             headers={'Content-Type': 'application/json'})
+                r = urllib.request.urlopen(req, timeout=600)
+            else:
+                raise RuntimeError(_said(said) or 'Ollama answered %d' % e.code)
+        tokens, seconds = 0, 0.0
+        with r:
+            for line in r:
+                if stop.is_set():
+                    break
+                line = line.strip()
+                if not line:
+                    continue
+                part = json.loads(line.decode('utf-8'))
+                if part.get('error'):
+                    raise RuntimeError(part['error'])
+                msg = part.get('message') or {}
+                if msg.get('thinking'):
+                    emit('think', msg['thinking'])
+                if msg.get('content'):
+                    emit('say', msg['content'])
+                if part.get('done'):
+                    tokens = part.get('eval_count') or 0
+                    seconds = (part.get('eval_duration') or 0) / 1e9
+        return tokens, seconds
+
+    def warm(self, model):
+        try:
+            req = urllib.request.Request(self.base + '/api/generate', method='POST', headers={'Content-Type': 'application/json'},
+                                         data=json.dumps({'model': model, 'keep_alive': -1}).encode('utf-8'))
+            with urllib.request.urlopen(req, timeout=600) as r:
+                r.read()
+            return True
+        except Exception:
+            return False
+
+
+def _said(text):
+    try:
+        return json.loads(text).get('error', '')
+    except Exception:
+        return text[:200]
+
+
+# ======================================================================== the brain
+class Job:
+    def __init__(self, chat, question, think, origin, model):
+        self.id = '%x' % int(now() * 1000)
+        self.chat, self.q, self.think, self.origin, self.model = chat, question, think, origin, model
+        self.started = now()
+        self.first = None                  # when the first piece came
+        self.say, self.thinking = '', ''
+        self.pieces = 0
+        self.done = False
+        self.error = ''
+        self.rate = 0.0
+        self.stop = threading.Event()
+
+    def view(self, frm=0, tfrm=0):
+        return {'id': self.id, 'chat': self.chat, 'q': self.q, 'think': self.think, 'from': self.origin, 'model': self.model,
+                'text': self.say[frm:], 'at': len(self.say), 'thinking': self.thinking[tfrm:], 'tat': len(self.thinking),
+                'done': self.done, 'error': self.error, 'elapsed': round(now() - self.started, 1), 'pieces': self.pieces,
+                'rate': round(self.rate, 1)}
+
+
+class Brain:
+    def __init__(self, store, ollama, threaded=True):
+        self.s, self.o, self.threaded = store, ollama, threaded
+        self.job = None
+        self.lock = threading.Lock()
+        self.installed = None
+        self.loaded = {}
+        self.warming = False
+        self.last_look = 0.0
+
+    # which model
+    def model(self):
+        chosen = self.s.get('model')
+        names = self.installed or []
+        if chosen and (not names or chosen in names):
+            return chosen
+        for m in MODELS:
+            if m in names:
+                return m
+        qwen = [n for n in names if n.startswith('qwen')]
+        return chosen or (qwen[0] if qwen else (names[0] if names else MODELS[0]))
+
+    def look(self, force=False):
+        if force or now() - self.last_look > 4:
+            self.last_look = now()
+            self.installed = self.o.installed()
+            self.loaded = self.o.loaded() if self.installed is not None else {}
+
+    def phase(self):
+        j = self.job
+        if j is not None and not j.done:
+            if j.first is None:
+                return 'loading' if self.model() not in self.loaded else 'thinking'
+            return 'thinking' if j.think and not j.say else 'answering'
+        if self.installed is None:
+            return 'down'
+        if self.model() not in (self.installed or []):
+            return 'missing'
+        if self.warming:
+            return 'loading'
+        return 'idle' if self.model() in self.loaded else 'asleep'
+
+    # what it is told before every question
+    def system(self):
+        profile = (self.s.get('profile') or '').strip()
+        mems = self.s.memories()
+        lines = ["You are Vithoba, the house brain of Digvijay Karad's home in Pune: a private assistant running entirely on "
+                 "his Mac mini, with no internet access. Answer plainly and warmly, in clear prose; be direct, say so when you "
+                 "do not know, and never invent facts about him. Use what you are told below.",
+                 'It is now %s.' % time.strftime('%A %d %B %Y, %H:%M')]
+        if profile:
+            lines.append('ABOUT HIM (his own words):\n' + profile[:6000])
+        if mems:
+            lines.append('WHAT HE ASKED YOU TO REMEMBER:\n' + '\n'.join('- ' + m['text'] for m in mems[-200:]))
+        return '\n\n'.join(lines)
+
+    # asking
+    def ask(self, text, chat=None, think=False, origin='deck'):
+        text = (text or '').strip()
+        if not text:
+            raise ValueError('nothing was asked')
+        with self.lock:
+            if self.job is not None and not self.job.done:
+                raise RuntimeError('still answering the last question')
+            if chat is None or self.s.chat(chat) is None:
+                chat = self.s.new_chat(_title(text))
+            self.s.add(chat, 'user', text, origin=origin)
+            saved = None
+            m = REMEMBER.match(text)
+            if m:
+                saved = self.s.remember(m.group(1).strip().rstrip('.'), 'you')
+            self.look(force=True)
+            job = Job(chat, text, bool(think), origin, self.model())
+            job.saved = saved
+            self.job = job
+        history = [{'role': r['role'], 'content': r['text']} for r in self.s.messages(chat, HISTORY)]
+        messages = [{'role': 'system', 'content': self.system()}] + history
+        if self.threaded:
+            threading.Thread(target=self._answer, args=(job, messages), daemon=True).start()
+        else:
+            self._answer(job, messages)
+        return job
+
+    def _answer(self, job, messages):
+        def emit(kind, piece):
+            if job.first is None:
+                job.first = now()
+            if kind == 'think':
+                job.thinking += piece
+            else:
+                job.say += piece
+            job.pieces += 1
+        try:
+            tokens, secs = self.o.stream(job.model, messages, job.think, emit, job.stop)
+            job.rate = tokens / secs if secs else 0.0
+            text = job.say.strip() or ('(stopped)' if job.stop.is_set() else '(no answer)')
+            self.s.add(job.chat, 'assistant', text, thinking=job.thinking, model=job.model,
+                       seconds=round(now() - job.started, 1), tokens=tokens, origin=job.origin)
+        except Exception as e:
+            job.error = _plain(e, job.model)
+            self.s.add(job.chat, 'assistant', job.say.strip() or '', model=job.model, seconds=round(now() - job.started, 1),
+                       origin='error: ' + job.error)
+            logging.warning('answer failed: %s', e)
+        finally:
+            job.done = True
+            self.look(force=True)
+
+    def stop(self):
+        j = self.job
+        if j is not None and not j.done:
+            j.stop.set()
+        return True
+
+    def warm(self):
+        if self.warming:
+            return
+        self.warming = True
+
+        def go():
+            try:
+                self.o.warm(self.model())
+            finally:
+                self.warming = False
+                self.look(force=True)
+        threading.Thread(target=go, daemon=True).start() if self.threaded else go()
+
+    def state(self):
+        self.look()
+        j = self.job
+        return {'phase': self.phase(), 'model': self.model(), 'installed': self.installed or [], 'ollama': self.installed is not None,
+                'loaded': self.model() in self.loaded, 'loaded_gb': round(self.loaded.get(self.model(), 0) / 1e9, 1),
+                'job': j.view() if j is not None and (not j.done or now() - (j.first or j.started) < 3) else None,
+                'answered': self.s.answered(), 'recent': self.s.recent(5), 'memories': len(self.s.memories())}
+
+
+def _title(text):
+    t = ' '.join(text.split())
+    return t if len(t) <= 60 else t[:57].rsplit(' ', 1)[0] + '…'
+
+
+def _plain(e, model):
+    s = str(e)
+    if isinstance(e, urllib.error.URLError) or 'Connection refused' in s:
+        return 'Ollama is not running on this Mac'
+    if 'not found' in s and 'model' in s:
+        return 'the model %s is not on this Mac yet' % model
+    return s[:200]
+
+
+# ======================================================================== this Mac and the house
+def mac_stats():
+    out = {'cores': os.cpu_count() or 0, 'name': socket.gethostname().split('.')[0]}
+    try:
+        out['load'] = os.getloadavg()[0]
+    except OSError:
+        pass
+    try:
+        total = int(subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True, timeout=2).stdout.strip())
+        vm = subprocess.run(['vm_stat'], capture_output=True, text=True, timeout=2).stdout
+        page = int(re.search(r'page size of (\d+)', vm).group(1))
+        pages = {k.strip(): int(v.strip().rstrip('.')) for k, v in re.findall(r'^([^:]+):\s+(\d+)\.?$', vm, re.M)}
+        used = (pages.get('Pages active', 0) + pages.get('Pages wired down', 0) + pages.get('Pages occupied by compressor', 0)) * page
+        out['mem_total'], out['mem_used'] = total, used
+    except Exception:
+        pass
+    out['ips'] = addresses()
+    return out
+
+
+def addresses():
+    """This Mac's addresses: the home network and Tailscale."""
+    found = []
+    try:
+        txt = subprocess.run(['ifconfig'], capture_output=True, text=True, timeout=2).stdout
+        for ip in re.findall(r'inet (\d+\.\d+\.\d+\.\d+)', txt):
+            if not ip.startswith('127.'):
+                found.append(ip)
+    except Exception:
+        pass
+    return found
+
+
+class House:
+    """Which machines answer. A machine answers if its port takes a connection (or, with no port, a ping)."""
+
+    def __init__(self, store, threaded=True, every=30.0):
+        self.s, self.every = store, every
+        self.seen = {}                     # name -> {'ok', 'ms', 'at'}
+        if store.get('machines') is None:
+            store.put('machines', DEFAULT_MACHINES)
+        if threaded:
+            threading.Thread(target=self._loop, daemon=True).start()
+
+    def machines(self):
+        return self.s.get('machines') or []
+
+    def set_machines(self, items):
+        clean = []
+        for m in items[:40]:
+            name = str(m.get('name', '')).strip()[:40]
+            if not name:
+                continue
+            try:
+                port = max(0, min(65535, int(m.get('port') or 0)))
+            except (TypeError, ValueError):
+                port = 0
+            clean.append({'name': name, 'kind': str(m.get('kind', 'pc'))[:12], 'host': str(m.get('host', '')).strip()[:120], 'port': port})
+        self.s.put('machines', clean)
+        self.check_all()
+        return clean
+
+    @staticmethod
+    def check(host, port, timeout=1.5):
+        if not host:
+            return None
+        t = time.monotonic()
+        if port:
+            try:
+                with socket.create_connection((host, port), timeout=timeout):
+                    return round((time.monotonic() - t) * 1000)
+            except OSError:
+                return False
+        try:
+            ok = subprocess.run(['ping', '-c', '1', '-t', '2', host], capture_output=True, timeout=3).returncode == 0
+        except Exception:
+            ok = False
+        return round((time.monotonic() - t) * 1000) if ok else False
+
+    def check_all(self):
+        for m in self.machines():
+            r = self.check(m['host'], m['port'])
+            self.seen[m['name']] = {'ok': r is not None and r is not False, 'ms': r if isinstance(r, int) and r is not False else None,
+                                    'unset': r is None, 'at': now()}
+
+    def _loop(self):
+        while True:
+            try:
+                self.check_all()
+            except Exception as e:
+                logging.warning('house check: %s', e)
+            time.sleep(self.every)
+
+    def state(self):
+        return [dict(m, **self.seen.get(m['name'], {'ok': False, 'unset': not m['host'], 'ms': None, 'at': 0})) for m in self.machines()]
+
+
+# ======================================================================== the web side
+def allowed(ip):
+    try:
+        a = ipaddress.ip_address(ip.split('%')[0])
+        if a.version == 6 and a.ipv4_mapped:
+            a = a.ipv4_mapped
+        return any(a in n for n in ALLOWED if n.version == a.version)
+    except ValueError:
+        return False
+
+
+class App:
+    def __init__(self, home=HOME, ollama=None, threaded=True):
+        self.home = Path(home)
+        self.store = Store(self.home / 'data' / 'vithoba.db')
+        self.brain = Brain(self.store, ollama or Ollama(), threaded=threaded)
+        self.house = House(self.store, threaded=threaded)
+        self.started = now()
+
+    def state(self):
+        return {'build': BUILD, 'time': now(), 'brain': self.brain.state(), 'mac': mac_stats(), 'house': self.house.state(),
+                'up': round(now() - self.started)}
+
+    # every call the page makes: (method, path) -> function(query, body) -> (status, object)
+    def route(self, method, path, query, body):
+        b = self.brain
+        s = self.store
+        if method == 'GET':
+            if path == '/api/state':
+                return 200, self.state()
+            if path == '/api/chats':
+                return 200, {'chats': s.chats()}
+            if path == '/api/chat':
+                cid = _int(query.get('id'))
+                c = s.chat(cid)
+                return (200, {'chat': c, 'messages': s.messages(cid)}) if c else (404, {'error': 'no such conversation'})
+            if path == '/api/job':
+                j = b.job
+                if j is None or j.id != query.get('id'):
+                    return 404, {'error': 'no such answer'}
+                return 200, j.view(_int(query.get('from')) or 0, _int(query.get('tfrom')) or 0)
+            if path == '/api/memory':
+                return 200, {'memories': s.memories(), 'profile': s.get('profile', '')}
+            if path == '/api/models':
+                b.look(force=True)
+                return 200, {'installed': b.installed or [], 'model': b.model(), 'suggested': list(MODELS)}
+        if method == 'POST':
+            if path == '/api/ask':
+                try:
+                    j = b.ask(body.get('text', ''), _int(body.get('chat')), bool(body.get('think')), str(body.get('from') or 'deck')[:24])
+                except ValueError as e:
+                    return 400, {'error': str(e)}
+                except RuntimeError as e:
+                    return 409, {'error': str(e)}
+                return 200, {'job': j.id, 'chat': j.chat, 'model': j.model, 'saved': getattr(j, 'saved', None)}
+            if path == '/api/stop':
+                return 200, {'ok': b.stop()}
+            if path == '/api/warm':
+                b.warm()
+                return 200, {'ok': True}
+            if path == '/api/model':
+                name = str(body.get('model', '')).strip()
+                b.look(force=True)
+                if name not in (b.installed or []):
+                    return 400, {'error': '%s is not on this Mac' % name}
+                s.put('model', name)
+                b.warm()
+                return 200, {'model': name}
+            if path == '/api/remember':
+                mid = s.remember(str(body.get('text', '')), 'you')
+                return (200, {'id': mid}) if mid else (400, {'error': 'nothing to remember'})
+            if path == '/api/forget':
+                s.forget(_int(body.get('id')))
+                return 200, {'ok': True}
+            if path == '/api/profile':
+                s.put('profile', str(body.get('profile', ''))[:20000])
+                return 200, {'ok': True}
+            if path == '/api/chat/rename':
+                s.rename(_int(body.get('id')), str(body.get('title', '')).strip() or 'Untitled')
+                return 200, {'ok': True}
+            if path == '/api/chat/delete':
+                s.drop_chat(_int(body.get('id')))
+                return 200, {'ok': True}
+            if path == '/api/machines':
+                return 200, {'machines': self.house.set_machines(body.get('machines') or [])}
+        return 404, {'error': 'no such thing'}
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def handler_for(app, web=WEB):
+    class H(BaseHTTPRequestHandler):
+        server_version = 'Vithoba/' + BUILD
+
+        def log_message(self, *a):
+            pass
+
+        def _send(self, code, obj=None, raw=None, ctype='application/json; charset=utf-8'):
+            data = raw if raw is not None else json.dumps(obj).encode('utf-8')
+            self.send_response(code)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _guard(self):
+            if not allowed(self.client_address[0]):
+                self._send(403, {'error': 'only your own network may open Vithoba'})
+                return False
+            return True
+
+        def do_GET(self):
+            if not self._guard():
+                return
+            u = urllib.parse.urlsplit(self.path)
+            if u.path.startswith('/api/'):
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+                try:
+                    code, obj = app.route('GET', u.path, q, {})
+                except Exception as e:
+                    logging.exception('GET %s', u.path)
+                    code, obj = 500, {'error': str(e)}
+                return self._send(code, obj)
+            name = 'index.html' if u.path in ('/', '') else u.path.lstrip('/')
+            p = (web / name).resolve()
+            if web.resolve() not in p.parents or not p.is_file():
+                return self._send(404, {'error': 'not here'})
+            ctype = mimetypes.guess_type(str(p))[0] or 'application/octet-stream'
+            if p.suffix == '.ttf':
+                ctype = 'font/ttf'
+            self._send(200, raw=p.read_bytes(), ctype=ctype)
+
+        def do_POST(self):
+            if not self._guard():
+                return
+            u = urllib.parse.urlsplit(self.path)
+            n = int(self.headers.get('Content-Length') or 0)
+            try:
+                body = json.loads(self.rfile.read(n).decode('utf-8')) if n else {}
+                if not isinstance(body, dict):
+                    raise ValueError
+            except ValueError:
+                return self._send(400, {'error': 'not JSON'})
+            try:
+                code, obj = app.route('POST', u.path, {}, body)
+            except Exception as e:
+                logging.exception('POST %s', u.path)
+                code, obj = 500, {'error': str(e)}
+            self._send(code, obj)
+    return H
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+# ======================================================================== the commands
+def setup_logging():
+    (HOME / 'logs').mkdir(parents=True, exist_ok=True)
+    h = RotatingFileHandler(str(HOME / 'logs' / 'vithoba.log'), maxBytes=2_000_000, backupCount=3)
+    h.setFormatter(logging.Formatter('%(asctime)s %(levelname)s %(message)s'))
+    logging.basicConfig(level=logging.INFO, handlers=[h, logging.StreamHandler(sys.stdout)])
+
+
+def cmd_run():
+    setup_logging()
+    app = App()
+    srv = Server(('0.0.0.0', PORT), handler_for(app))
+    logging.info('Vithoba %s on port %d; model %s', BUILD, PORT, app.brain.model())
+    app.brain.look(force=True)
+    if app.brain.phase() == 'asleep':
+        app.brain.warm()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def say(msg=''):
+    print(msg, flush=True)
+
+
+def cmd_check():
+    ok = True
+    say('VITHOBA %s · CHECK' % BUILD)
+    say('  python      %s' % sys.version.split()[0])
+    o = Ollama()
+    names = o.installed()
+    if names is None:
+        say('  ollama      NOT RUNNING: open the Ollama app (Applications), then check again'); ok = False
+    else:
+        say('  ollama      running, %d model(s): %s' % (len(names), ', '.join(names) or 'none yet'))
+        if not any(m in names for m in MODELS):
+            say('  model       none of %s yet: ollama pull %s' % (', '.join(MODELS), MODELS[0])); ok = False
+    say('  web         %s' % ('in place' if (WEB / 'index.html').is_file() else 'MISSING')); ok = ok and (WEB / 'index.html').is_file()
+    say('  data        %s' % (HOME / 'data'))
+    say('  addresses   %s' % (', '.join(addresses()) or 'none'))
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:%d/api/state' % PORT, timeout=2) as r:
+            st = json.loads(r.read().decode('utf-8'))
+        say('  running     yes, build %s, model %s (%s)' % (st['build'], st['brain']['model'], st['brain']['phase']))
+    except Exception:
+        say('  running     no')
+    say('ALL IN PLACE' if ok else 'SOMETHING IS MISSING (above)')
+    return 0 if ok else 1
+
+
+def plist_text():
+    py = sys.executable or '/usr/bin/python3'
+    return '''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>%s</string>
+  <key>ProgramArguments</key><array><string>%s</string><string>%s</string><string>run</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>WorkingDirectory</key><string>%s</string>
+  <key>StandardOutPath</key><string>%s</string>
+  <key>StandardErrorPath</key><string>%s</string>
+</dict></plist>
+''' % (LABEL, py, Path(__file__).resolve(), HOME, HOME / 'logs' / 'service.out', HOME / 'logs' / 'service.err')
+
+
+def cmd_autostart(state):
+    agents = Path.home() / 'Library' / 'LaunchAgents'
+    plist = agents / (LABEL + '.plist')
+    uid = str(os.getuid())
+    subprocess.run(['launchctl', 'bootout', 'gui/' + uid, str(plist)], capture_output=True)
+    if state == 'off':
+        if plist.exists():
+            plist.unlink()
+        say('Vithoba no longer starts by itself.')
+        return 0
+    agents.mkdir(parents=True, exist_ok=True)
+    (HOME / 'logs').mkdir(parents=True, exist_ok=True)
+    plist.write_text(plist_text())
+    r = subprocess.run(['launchctl', 'bootstrap', 'gui/' + uid, str(plist)], capture_output=True, text=True)
+    if r.returncode != 0:
+        say('Could not start it: ' + (r.stderr.strip() or 'launchctl said no'))
+        return 1
+    say('Vithoba starts whenever you are logged in, and is starting now.')
+    return 0
+
+
+def cmd_status():
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:%d/api/state' % PORT, timeout=2) as r:
+            st = json.loads(r.read().decode('utf-8'))
+        b = st['brain']
+        say('Vithoba %s is running. Model %s: %s. %d answers, %d things remembered.' % (st['build'], b['model'], b['phase'], b['answered'], b['memories']))
+        return 0
+    except Exception:
+        say('Vithoba is not running.')
+        return 1
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else 'run'
+    if cmd == 'run':
+        return cmd_run()
+    if cmd == 'check':
+        return cmd_check()
+    if cmd == 'status':
+        return cmd_status()
+    if cmd == 'autostart' and len(argv) > 2 and argv[2] in ('on', 'off'):
+        return cmd_autostart(argv[2])
+    say(__doc__)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))
