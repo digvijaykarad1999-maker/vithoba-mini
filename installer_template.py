@@ -73,6 +73,16 @@ def quit_deck():
     time.sleep(1)
 
 
+def numpy_ready():
+    """BUFFER's engine needs numpy. Install it for this user if it is missing (no password; pip's own download)."""
+    if run([sys.executable, '-c', 'import numpy']).returncode == 0:
+        return True, 'numpy is here'
+    r = run([sys.executable, '-m', 'pip', 'install', '--user', '--disable-pip-version-check', 'numpy'], timeout=900)
+    if run([sys.executable, '-c', 'import numpy']).returncode == 0:
+        return True, 'numpy installed for you'
+    return False, (r.stderr or r.stdout).strip()[-400:]
+
+
 def test(stage):
     env = dict(os.environ, VITHOBA_HOME=str(Path(stage) / '_testhome'), PYTHONDONTWRITEBYTECODE='1')
     r = subprocess.run([sys.executable, 'test_vithoba_mini.py'], cwd=str(stage), capture_output=True, text=True, env=env, timeout=300)
@@ -142,7 +152,9 @@ def install():
         say('This is for the Mac mini (macOS). Nothing was changed.'); return 1
     stage = Path(tempfile.mkdtemp(prefix='vithoba-'))
     try:
-        step(1, 'Unpacking and testing the new build (about half a minute)...')
+        step(1, 'Unpacking and testing the new build (about a minute; the first time it also fetches numpy for BUFFER)...')
+        has_np, why = numpy_ready()
+        say('   ' + (why if has_np else 'numpy could not be installed, so BUFFER will say so and the rest works:\n     ' + why))
         names = unpack(stage)
         ok, tail = test(stage)
         if not ok:
@@ -168,7 +180,7 @@ def install():
                 shutil.rmtree(PREVIOUS)
             APP_DIR.rename(PREVIOUS)
         APP_DIR.mkdir(parents=True)
-        for name in ('vithoba_mini.py', 'test_vithoba_mini.py', 'web', 'BUILD'):
+        for name in ('vithoba_mini.py', 'river.py', 'test_vithoba_mini.py', 'web', 'buffer', 'BUILD'):
             src = stage / name
             if src.is_dir():
                 shutil.copytree(str(src), str(APP_DIR / name))

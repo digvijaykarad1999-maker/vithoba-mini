@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""VITHOBA ON THE MAC MINI, build MM-5: the house brain and the deck in one.
+"""VITHOBA ON THE MAC MINI, build MM-6: the house brain and the deck in one.
 
 One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
   * keeps the memory: every conversation (scrollable, kept), what you told it to remember, and your profile,
     in one file: ~/Vithoba/data/vithoba.db;
   * watches the house: which of your machines answer, every half minute;
-  * looks outside for BUFFER: the weather and air over Baner (Open-Meteo) and the news (a few RSS feeds);
+  * draws BUFFER: the original river road (buffer/, needs numpy), with Pune's weather and air (Open-Meteo) and the
+    headlines it always had (Indian politics, education policy, institutions);
   * serves the deck: the Vithoba page on http://127.0.0.1:7700, shown full screen on this Mac by Vithoba.app,
     and reachable from your own network and Tailscale (the Fold, the G9) - nothing else may open it.
 
@@ -30,6 +31,8 @@ import tempfile
 import html
 import email.utils
 import xml.etree.ElementTree as ET
+
+import river as RIVER
 import re
 import sqlite3
 import socket
@@ -44,7 +47,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-5'
+BUILD = 'MM-6'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -58,11 +61,14 @@ APP_DIRS = [Path(d) for d in os.environ.get('VITHOBA_APP_DIRS', os.pathsep.join(
     str(Path.home() / 'Applications')])).split(os.pathsep) if d]
 PLACE = {'name': 'Baner, Pune', 'lat': 18.56, 'lon': 73.79}
 OFFLINE = os.environ.get('VITHOBA_OFFLINE') == '1'
-NEWS_FEEDS = [                                    # (label, address); one that fails is skipped
-    ('PUNE', 'https://indianexpress.com/section/cities/pune/feed/'),
-    ('INDIA', 'https://indianexpress.com/section/india/feed/'),
-    ('THE HINDU', 'https://www.thehindu.com/news/national/feeder/default.rss'),
-    ('WORLD', 'https://feeds.bbci.co.uk/news/world/rss.xml'),
+GN = 'https://news.google.com/rss/search?q=%s&hl=en-IN&gl=IN&ceid=IN:en'
+NEWS_FEEDS = [                                    # BUFFER's own feeds (v5.38): (topic, address); one that fails is skipped
+    ('POLITICS', GN % 'India+politics+Parliament'),
+    ('POLITICS', 'https://www.thehindu.com/news/national/feeder/default.rss'),
+    ('EDUCATION', GN % 'education+policy+India+NEP'),
+    ('EDUCATION', 'https://www.thehindu.com/education/feeder/default.rss'),
+    ('INSTITUTIONS', GN % 'UGC+OR+AICTE+OR+CBSE+OR+NCERT'),
+    ('INSTITUTIONS', GN % '%22MIT-WPU%22+OR+MAEER+OR+%22MIT+Pune%22'),
 ]
 DEFAULT_PINS = ['Safari', 'Finder', 'Music', 'Photos', 'Notes', 'System Settings']
 
@@ -649,8 +655,12 @@ def _clean(text):
 def parse_feed(data, label):
     """RSS 2.0 or Atom bytes -> [{title, link, source, ts}]. Only http(s) links are kept."""
     out = []
+    if b'<!ENTITY' in data[:4000]:
+        return []                                  # no entity declarations, ever
     root = ET.fromstring(data)
     strip = lambda t: t.split('}', 1)[-1]
+    ch = root.find('channel')
+    feed_name = re.sub(r'\s*[-|:]\s*(Google News|RSS|Feed).*$', '', _clean(ch.findtext('title') or '')) if ch is not None else ''
     for it in root.iter():
         if strip(it.tag) not in ('item', 'entry'):
             continue
@@ -672,15 +682,41 @@ def parse_feed(data, label):
                         ts = None
                 if ts:
                     break
+        source = _clean(f['source'].text) if 'source' in f and f['source'].text else ''
+        if source and title.endswith(' - ' + source):
+            title = title[:-len(' - ' + source)].rstrip()
+        if ts and ts > now() + 3600:
+            ts = now()
         if title and re.match(r'^https?://', link):
-            out.append({'title': title[:220], 'link': link[:600], 'source': label, 'ts': ts})
+            out.append({'title': title[:220], 'link': link[:600], 'topic': label, 'source': (source or feed_name or label)[:60], 'ts': ts})
     return out
+
+
+def merge_headlines(lists, per_topic=8, limit=24):
+    """BUFFER's way: newest first within each topic, no repeats, the topics taken in turn."""
+    seen, by_topic = set(), {}
+    for items in lists:
+        for h in items:
+            key = re.sub(r'\W+', '', h['title'].lower())[:80]
+            if key in seen:
+                continue
+            seen.add(key)
+            by_topic.setdefault(h['topic'], []).append(h)
+    for k in by_topic:
+        by_topic[k] = sorted(by_topic[k], key=lambda h: -(h['ts'] or 0))[:per_topic]
+    order = [k for k in ('POLITICS', 'EDUCATION', 'INSTITUTIONS') if k in by_topic] + sorted(k for k in by_topic if k not in ('POLITICS', 'EDUCATION', 'INSTITUTIONS'))
+    out = []
+    for i in range(per_topic):
+        for k in order:
+            if i < len(by_topic[k]):
+                out.append(by_topic[k][i])
+    return out[:limit]
 
 
 class Outside:
     """Weather every 15 minutes, air every 30, news every 20, fetched in the background and kept in a file so that
     BUFFER has something to show straight after a restart. Nothing is fetched in tests or with VITHOBA_OFFLINE=1."""
-    EVERY = {'weather': 900, 'air': 1800, 'news': 1200}
+    EVERY = {'weather': 900, 'air': 1800, 'news': 1800}
 
     def __init__(self, home, threaded=True, fetch=None):
         self.file = Path(home) / 'cache' / 'outside.json'
@@ -710,19 +746,19 @@ class Outside:
                 q = urllib.parse.urlencode({'latitude': PLACE['lat'], 'longitude': PLACE['lon'], 'timezone': 'auto', 'current': 'us_aqi,pm2_5,pm10'})
                 val = parse_air(json.loads(self.fetch('https://air-quality-api.open-meteo.com/v1/air-quality?' + q)))
             else:
-                items, seen, bad = [], set(), []
+                lists, bad = [], []
                 for label, url in NEWS_FEEDS:
                     try:
-                        for it in parse_feed(self.fetch(url), label)[:15]:
-                            k = it['title'].lower()
-                            if k not in seen:
-                                seen.add(k); items.append(it)
+                        got = parse_feed(self.fetch(url), label)
+                        if got:
+                            lists.append(got)
                     except Exception as e:
                         bad.append('%s: %s' % (label, str(e)[:80]))
-                if not items:
+                if not lists:
                     raise RuntimeError('; '.join(bad) or 'no headlines')
-                items.sort(key=lambda i: i['ts'] or 0, reverse=True)
-                val = items[:40]
+                val = merge_headlines(lists)
+                with self.lock:
+                    self.data['news_note'] = '%d HEADLINES · %d OF %d FEEDS' % (len(val), len(lists), len(NEWS_FEEDS))
             with self.lock:
                 self.data[what] = val
                 self.data[what + '_at'] = now()
@@ -778,6 +814,7 @@ class App:
         self.house = House(self.store, threaded=threaded)
         self.apps = Apps(self.store, self.home)
         self.outside = Outside(self.home, threaded=threaded)
+        self.river = RIVER.River()
         self.started = now()
 
     def state(self):
@@ -806,6 +843,13 @@ class App:
                 return 200, {'memories': s.memories(), 'profile': s.get('profile', '')}
             if path == '/api/outside':
                 return 200, self.outside.state()
+            if path == '/api/river/meta':
+                if not self.river.ok():
+                    return 503, {'error': 'BUFFER needs numpy', 'why': RIVER.PROBLEM}
+                try:
+                    return 200, self.river.meta(query.get('w'), query.get('h'))
+                except (TypeError, ValueError) as e:
+                    return 400, {'error': str(e)}
             if path == '/api/apps':
                 return 200, {'apps': self.apps.all(), 'pins': self.apps.pins()}
             if path == '/api/models':
@@ -892,6 +936,20 @@ def handler_for(app, web=WEB):
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 png = app.apps.icon(q.get('path'))
                 return self._send(200, raw=png, ctype='image/png', keep=True) if png else self._send(404, {'error': 'no icon'})
+            if u.path in ('/api/river/sky', '/api/river/strip'):
+                q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
+                if not app.river.ok():
+                    return self._send(503, {'error': 'BUFFER needs numpy'})
+                try:
+                    if u.path == '/api/river/sky':
+                        return self._send(200, raw=app.river.picture(q.get('w'), q.get('h')).sky(), ctype='image/png')
+                    png = app.river.strip(q.get('w'), q.get('h'), q.get('layer', ''), q.get('kind', ''))
+                except (TypeError, ValueError) as e:
+                    return self._send(400, {'error': str(e)})
+                except Exception as e:
+                    logging.exception('the river')
+                    return self._send(500, {'error': str(e)})
+                return self._send(200, raw=png, ctype='image/png', keep=True) if png else self._send(404, {'error': 'no such strip'})
             if u.path.startswith('/api/'):
                 q = {k: v[0] for k, v in urllib.parse.parse_qs(u.query).items()}
                 try:

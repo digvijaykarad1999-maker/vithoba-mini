@@ -298,46 +298,50 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .rrow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rbtns { display: grid; grid-template-columns: 1fr auto auto; gap: calc(var(--u) * .5); }
 .rnote { color: var(--saffron); font-size: calc(var(--u) * .75); min-height: 1em; line-height: 1.35; }
-/* 6 BUFFER: the river view, and the weather, air and news under it */
-#buffer { grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); gap: calc(var(--u) * .9); }
+/* 6 BUFFER: the river road (the original engine, drawn by the brain) and, under it, the headline and Pune's weather */
+#buffer { grid-template-rows: minmax(0, 1fr) auto; gap: calc(var(--u) * .9); }
 .scenebox { padding: calc(var(--R) + var(--x) * 2); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .scenebox::before { display: none; }
-.scene { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #050505; overflow: hidden; }
+.scene { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: #0e122a; overflow: hidden; }
 .scene canvas { display: block; image-rendering: pixelated; }
-.sc-cap { position: absolute; left: calc(var(--u) * 1); top: calc(var(--u) * .9); display: flex; flex-direction: column; gap: calc(var(--u) * .35); }
-.sc-cap .lbl { font-size: calc(var(--u) * 1.5); color: var(--fg); }
-.sc-cap .by { align-self: flex-start; background: rgba(6,6,6,.82); border: var(--x) solid var(--gold2); color: var(--ivory); font-family: 'Pix'; letter-spacing: .06em;
-              font-size: calc(var(--u) * .8); padding: calc(var(--x) * 2) calc(var(--x) * 5); }
-.sc-cap .by em { font-style: normal; color: var(--dim); font-family: 'Plex'; letter-spacing: 0; }
-.sc-next { position: absolute; right: calc(var(--u) * 1); top: calc(var(--u) * .9); background: rgba(6,6,6,.82); border: var(--x) solid var(--copper); color: var(--soft);
-           font-family: 'Pix'; letter-spacing: .06em; font-size: calc(var(--u) * .8); padding: calc(var(--x) * 3) calc(var(--x) * 6); }
-.sc-next b { color: var(--pophali); font-weight: 600; }
-.route { position: relative; display: grid; grid-template-columns: repeat(8, 1fr); margin-top: calc(var(--x) * 4); padding-top: calc(var(--x) * 9);
-         background: var(--o-beads) 0 calc(var(--x) * 2) / calc(var(--x) * 6) calc(var(--x) * 4) repeat-x; }
-.route span { font-family: 'Pix'; letter-spacing: .06em; font-size: calc(var(--u) * .78); color: var(--faint); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-              border-left: var(--x) solid var(--line); padding: calc(var(--x) * 2) 0; }
-.route span:first-child { border-left: 0; }
-.route span small { display: block; font-family: 'Plex'; font-size: calc(var(--u) * .62); color: var(--faint); letter-spacing: 0; }
-.route span.on { color: var(--pophali); background: var(--panel3); } .route span.on small { color: var(--teal); }
-.route i { position: absolute; top: 0; width: calc(var(--x) * 8); height: calc(var(--x) * 8); margin-left: calc(var(--x) * -4); background: var(--o-gem) 0 0 / 100% 100%; }
-.bufrow { display: grid; grid-template-columns: 1.3fr 1fr 2fr; gap: calc(var(--u) * .9); min-height: 0; }
-.big { display: flex; align-items: baseline; gap: calc(var(--u) * 1); margin-top: calc(var(--u) * .9); min-width: 0; }
-.big .t { font-size: calc(var(--u) * 3.1); color: var(--teal); line-height: 1; }
-.big .w { font-size: calc(var(--u) * 1); color: var(--ivory); line-height: 1.3; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.bufrow .kv { grid-template-columns: auto 1fr auto 1fr; margin-top: calc(var(--u) * .9); gap: calc(var(--u)*.45) calc(var(--u)*1.2); font-size: calc(var(--u) * .9); }
-.meter { position: relative; height: calc(var(--x) * 5); margin-top: calc(var(--u) * .8);
-         background: linear-gradient(90deg, #3f8a4a 0 16.6%, #c9a23a 16.6% 33.3%, #e47a22 33.3% 50%, #c0442c 50% 66.6%, #7a2a5a 66.6% 100%); box-shadow: 0 0 0 var(--x) var(--gold2); }
-.meter i { position: absolute; top: calc(var(--x) * -3); width: calc(var(--x) * 3); height: calc(var(--x) * 11); margin-left: calc(var(--x) * -1.5); background: var(--ivory); box-shadow: 0 0 0 var(--x) #000; }
-.aq1 { color: #6fc27a !important; } .aq2 { color: var(--pophali) !important; } .aq3 { color: var(--saffron) !important; } .aq4, .aq5, .aq6 { color: #e0604a !important; }
-.newslist { flex: 1; min-height: 0; }
-.nrow { display: grid; grid-template-columns: calc(var(--u) * 5.5) 1fr auto; gap: calc(var(--u) * .8); align-items: baseline; padding: calc(var(--u) * .4) calc(var(--u) * .3);
-        border-top: var(--x) dashed #2a2216; cursor: pointer; }
-.nrow:first-child { border-top: 0; }
-.nrow:hover { background: var(--panel2); } .nrow:hover .t { color: var(--fg); }
-.nrow .s { color: var(--gold); font-family: 'Pix'; font-size: calc(var(--u) * .7); letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nrow .t { color: var(--soft); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nrow .a { color: var(--faint); font-size: calc(var(--u) * .7); white-space: nowrap; }
-.stale { color: var(--saffron); }
+.bt { position: absolute; left: calc(var(--u) * 1.4); top: calc(var(--u) * 1); pointer-events: none; }
+.bt .h { font-size: calc(var(--u) * 2.1); color: var(--pophali); text-shadow: var(--x) var(--x) 0 #000; }
+.bt .p { color: var(--soft); font-size: calc(var(--u) * .85); margin-top: calc(var(--u) * .25); text-shadow: var(--x) var(--x) 0 #000; }
+.rnote2 { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 1); text-align: center; color: var(--saffron); font-size: calc(var(--u) * .9); text-shadow: var(--x) var(--x) 0 #000; }
+/* THE ROAD: the player for the villages (the G9's road bar) */
+.road { display: grid; grid-template-columns: auto auto auto minmax(calc(var(--u) * 16), auto) 1fr auto; gap: calc(var(--u) * .6); align-items: center; margin-top: calc(var(--x) * 4); }
+.road .btn { padding: calc(var(--u)*.35) calc(var(--u)*.8); }
+.road .nm { font-family: 'Pix'; letter-spacing: .05em; color: var(--ivory); font-size: calc(var(--u) * 1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(var(--u)*.4); }
+.road .nm small { color: var(--dim); font-family: 'Plex'; letter-spacing: 0; font-size: calc(var(--u) * .75); margin-left: calc(var(--u) * .5); }
+.track { position: relative; height: calc(var(--u) * 3.2); margin: 0 calc(var(--u) * 2.5); cursor: pointer; touch-action: none; }
+.track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: calc(var(--x) * 4); margin-top: calc(var(--x) * -2);
+                 background: var(--o-beads) 0 0 / calc(var(--x) * 6) calc(var(--x) * 4) repeat-x; }
+.track .tn { position: absolute; top: 50%; width: calc(var(--x) * 3); height: calc(var(--x) * 7); margin: calc(var(--x) * -3.5) 0 0 calc(var(--x) * -1.5); background: var(--gold2); }
+.track .tn span { position: absolute; top: calc(var(--x) * 8); left: 50%; transform: translateX(-50%); font-family: 'Pix'; font-size: calc(var(--u) * .55); color: var(--faint); white-space: nowrap; letter-spacing: .04em; }
+.track .tn:nth-child(even) span { top: auto; bottom: calc(var(--x) * 8); }
+.track .tn.on { background: var(--pophali); } .track .tn.on span { color: var(--pophali); }
+.track .knob { position: absolute; top: 50%; width: calc(var(--x) * 9); height: calc(var(--x) * 9); margin: calc(var(--x) * -4.5) 0 0 calc(var(--x) * -4.5); background: var(--o-gem) 0 0 / 100% 100%; }
+.btn.live.on { border-color: var(--teal); color: var(--teal); }
+/* the band under the picture: the headline on the left, Pune's weather and air on the right */
+.band { display: grid; grid-template-columns: 1fr 30%; padding: calc(var(--R) + var(--u) * .6) calc(var(--R) + var(--u) * 1.1); min-height: calc(var(--u) * 9); }
+.band::before { display: none; }
+.hl { min-width: 0; padding-right: calc(var(--u) * 1.4); border-right: var(--x) solid #3c3832; cursor: pointer; }
+.hl .top { display: flex; align-items: baseline; gap: calc(var(--u) * .9); white-space: nowrap; }
+.hl .tp { font-family: 'Pix'; letter-spacing: .06em; font-size: calc(var(--u) * .85); }
+.hl .mt { color: var(--dim); font-size: calc(var(--u) * .75); overflow: hidden; text-overflow: ellipsis; }
+.hl .ct { margin-left: auto; color: var(--dim); font-size: calc(var(--u) * .75); }
+.hl .ct b { color: var(--soft); cursor: pointer; padding: 0 .35em; font-weight: 400; }
+.hl .ct b:hover { color: var(--pophali); }
+.hl .tt { font-family: 'Pix'; letter-spacing: .03em; color: var(--fg); font-size: calc(var(--u) * 1.45); line-height: 1.3; margin-top: calc(var(--u) * .45);
+          display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wxc { min-width: 0; padding-left: calc(var(--u) * 1.4); display: grid; grid-template-rows: auto 1fr auto; }
+.wxc .k { font-family: 'Pix'; letter-spacing: .06em; color: var(--dim); font-size: calc(var(--u) * .8); }
+.wxc .mid { display: flex; align-items: center; gap: calc(var(--u) * 1); min-width: 0; }
+.wxc .tmp { font-family: 'Pix'; color: var(--fg); font-size: calc(var(--u) * 2.5); line-height: 1; }
+.wxc .cond { font-family: 'Pix'; letter-spacing: .05em; color: var(--teal); font-size: calc(var(--u) * .85); }
+.wxc .sub { color: var(--soft); font-size: calc(var(--u) * .75); margin-top: .2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wxc .aq { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: calc(var(--u) * .75); color: var(--soft); }
+.wxc .aq b { font-family: 'Pix'; letter-spacing: .05em; font-weight: 600; font-size: calc(var(--u) * .9); margin-right: .6em; }
 /* 4 HOUSE */
 #house { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u)*.7) calc(var(--u)*1.2); margin-top: calc(var(--u)*1.2); }
@@ -361,7 +365,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 </head>
 <body>
 <script src="/look.js"></script>
-<script src="/buffer.js"></script>
+<script src="/river.js"></script>
 <div class="side l"></div><div class="side r"></div>
 <div class="frame">
   <div class="frieze"></div>
@@ -457,18 +461,22 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
     <section class="page" id="buffer">
       <div class="box scenebox">
         <div class="scene" id="scene"><canvas id="river"></canvas>
-          <div class="sc-cap"><div class="lbl pix" id="town">…</div><div class="by" id="townby"></div></div>
-          <div class="sc-next" id="townnext"></div>
+          <div class="bt"><div class="h pix">BUFFER</div><div class="p" id="passing">the road past the old villages, under the sky as it is now</div></div>
+          <div class="rnote2" id="rivernote"></div>
         </div>
-        <div class="route" id="route"></div>
+        <div class="road">
+          <button class="btn" id="r-prev" title="The town before">‹‹</button><button class="btn big" id="r-play" title="Play or pause the drive">❚❚</button><button class="btn" id="r-next" title="The town after">››</button>
+          <div class="nm" id="r-name">…</div>
+          <div class="track" id="r-track"></div>
+          <button class="btn live on" id="r-live" title="Back to where the shared clock has the road">LIVE</button>
+        </div>
       </div>
-      <div class="bufrow">
-        <div class="box card"><div class="lbl pix">WEATHER<small id="wxat"></small></div>
-          <div class="big"><span class="pix t" id="wxt">—</span><span class="pix w" id="wxw"></span></div><div class="kv" id="wxkv"></div></div>
-        <div class="box card"><div class="lbl pix">AIR<small id="airat"></small></div>
-          <div class="big"><span class="pix t" id="aqi">—</span><span class="pix w" id="aqiw"></span></div>
-          <div class="meter"><i id="aqim" style="left:0"></i></div><div class="kv" id="airkv"></div></div>
-        <div class="box card"><div class="lbl pix">NEWS<small id="newsat"></small></div><div class="well newslist" id="news"></div></div>
+      <div class="box band">
+        <div class="hl" id="hl"><div class="top"><span class="tp" id="hl-tp">HEADLINES</span><span class="mt" id="hl-mt"></span><span class="ct" id="hl-ct"></span></div>
+          <div class="tt" id="hl-tt">Fetching the first headlines…</div></div>
+        <div class="wxc"><div class="k" id="wx-k">PUNE</div>
+          <div class="mid"><span class="tmp" id="wx-t">—</span><div><div class="cond" id="wx-c"></div><div class="sub" id="wx-s"></div></div></div>
+          <div class="aq" id="wx-a"></div></div>
       </div>
     </section>
   </div>
@@ -930,7 +938,7 @@ $('editmach').onclick = async () => {
 const cv = $('orb'), cx = cv.getContext('2d'), sky = $('sky'), sx = sky.getContext('2d');
 const mcv = $('mini'), mcx = mcv.getContext('2d'), rcv = $('orb2'), rcx = rcv.getContext('2d'), sky2 = $('sky2'), sx2 = sky2.getContext('2d');
 let MW = 0, MH = 0, RW = 0, RH = 0;
-const river = $('river'), rvx = river.getContext('2d'); let RVW = 0, RVH = 0, lastRiver = 0;
+const ROAD = RIVER.River($('river'), t => $('rivernote').textContent = t ? 'BUFFER: ' + t : '');
 // Both canvases are drawn small, in ornament pixels, and shown enlarged with no smoothing: true pixel art.
 let W = 0, H = 0, OP = 3, SP = 2, lastSky = 0, skyText = 0;
 function fitAll() {
@@ -945,8 +953,7 @@ function fitAll() {
   const tabs = [...document.querySelectorAll('.tab')]; tabs.forEach(tb => tb.classList.remove('tight'));       // too narrow for the small words: drop them all
   if (tabs.some(tb => tb.scrollWidth > tb.clientWidth - 2)) tabs.forEach(tb => tb.classList.add('tight'));
   const sc = $('scene').getBoundingClientRect();         // the river: whole ornament pixels, centred in its frame
-  if (sc.width > 0) { RVW = Math.floor(sc.width / OP); RVH = Math.floor(sc.height / OP); river.width = RVW; river.height = RVH;
-    river.style.width = RVW * OP + 'px'; river.style.height = RVH * OP + 'px'; lastRiver = 0; } else RVW = 0;
+  if (sc.width > 0) ROAD.fit(sc.width, sc.height, OP);
 }
 addEventListener('resize', fitAll);
 const LOOK = { idle: { e: .16, s: .55, mix: [1, .25, 0] }, asleep: { e: .08, s: .35, mix: [.7, .2, .3] }, loading: { e: .45, s: 1.3, mix: [.45, 1, 0] },
@@ -984,7 +991,7 @@ function frame(now) {
   if (!railed && MW > 0) drawOrb(mcx, MW, MH, t, .3);          // the small orb in the header, on every page
   if (railed && RW > 0) drawOrb(rcx, RW, RH, t, .24);          // the orb on the rail
   if (now - lastSky > 500) { lastSky = now; drawSky(t); }
-  if (!railed && page === 'buffer' && RVW > 0 && now - lastRiver > 125) { lastRiver = now; drawRiver(t); }
+  if (!railed && page === 'buffer') { ROAD.tick(now); roadBar(); }
   requestAnimationFrame(frame);
 }
 // the orb, drawn into any of its canvases (k: its size against the canvas)
@@ -1046,53 +1053,78 @@ function drawOrb(cx, W, H, t, k) {
     STONE.dither(cx, W, H);
 }
 
-// ---------------------------------------------------------------- 6 BUFFER: the river, the weather, the air, the news
-let OUT = {}, outKey = '', routeKey = '';
+// ---------------------------------------------------------------- 6 BUFFER: THE ROAD, the headline, Pune's weather
+let OUT = {}, outKey = '', hlIndex = 0, hlAt = Date.now(), barKey = '';
 const one = v => v == null ? '—' : String(Math.round(v));
-const hhmm = ms => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-function drawRiver(t) {
-  const w = OUT.weather || {}, a = OUT.air || {};
-  const r = BUFFER.draw(rvx, RVW, RVH, Date.now(), t, { cloud: w.cloud, code: w.code, rain: w.rain, wind: w.wind, pm25: a.pm25 });
-  if (!r) return;
-  const at = r.where, key = at.i + '|' + Math.floor(at.frac * 400);
-  if (key === routeKey) return; routeKey = key;
-  $('town').textContent = at.town.name;
-  $('townby').innerHTML = ''; $('townby').append(at.town.by + '  ', el('em', null, '· ' + at.town.note));
-  $('townnext').innerHTML = ''; $('townnext').append('NEXT  ', el('b', null, at.next.name), '  ABOUT ' + hhmm(at.nextAt));
-  const route = $('route');
-  if (!route.children.length) BUFFER.TOWNS.forEach((tw, i) => { const s = el('span', null, tw.name); s.append(el('small', null, String(i * BUFFER.LEG_H).padStart(2, '0') + ':00')); route.append(s); });
-  [...route.querySelectorAll('span')].forEach((s, i) => s.classList.toggle('on', i === at.i));
-  let gem = route.querySelector('i'); if (!gem) { gem = el('i'); route.append(gem); }
-  gem.style.left = ((at.i + at.frac) / BUFFER.TOWNS.length * 100).toFixed(2) + '%';
+const TOPIC = { POLITICS: '#e6b036', EDUCATION: '#5fd3d8', INSTITUTIONS: '#86c276' };
+const ageText = w => { if (!w) return ''; const s = Date.now() / 1000 - w; return s < 90 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : s < 86400 ? Math.floor(s / 3600) + ' h ago' : Math.floor(s / 86400) + ' d ago'; };
+function aqiBand(a) {
+  if (a == null) return ['NO READING', '#a39a82'];
+  for (const [top, n, c] of [[50, 'GOOD', '#86c276'], [100, 'MODERATE', '#e6b036'], [150, 'POOR FOR SENSITIVE', '#e47a22'], [200, 'UNHEALTHY', '#c8463c'], [300, 'VERY UNHEALTHY', '#aa4696']]) if (a <= top) return [n, c];
+  return ['HAZARDOUS', '#96283c'];
 }
+function roadBar() {          // THE ROAD: where the road is, the twelve towns on the track, play and LIVE
+  if (!ROAD.ready()) return;
+  const m = ROAD.meta(), w = ROAD.where(), f = ROAD.fraction();
+  const name = w.inTown ? w.town.name : 'ON THE ROAD TO ' + w.town.name;
+  const key = name + '|' + ROAD.playing() + '|' + ROAD.live() + '|' + w.i + '|' + m.version;
+  if (key !== barKey) {
+    barKey = key;
+    $('r-name').innerHTML = ''; $('r-name').append(name); if (w.inTown && w.town.note) $('r-name').append(el('small', null, w.town.note));
+    $('passing').textContent = w.inTown ? 'passing ' + w.town.name + ' · ' + w.town.note : 'on the road to ' + w.town.name.charAt(0) + w.town.name.slice(1).toLowerCase();
+    $('r-play').textContent = ROAD.playing() ? '❚❚' : '▶';
+    $('r-live').classList.toggle('on', ROAD.live());
+    const tr = $('r-track');
+    if (tr.dataset.v !== String(m.roadL)) {
+      tr.dataset.v = String(m.roadL); tr.innerHTML = '';
+      m.towns.forEach((t, i) => { const mk = el('div', 'tn'); mk.style.left = ((t.x0 + t.x1) / 2 / m.roadL * 100).toFixed(2) + '%'; mk.append(el('span', null, t.name)); mk.title = t.name; mk.onclick = e => { e.stopPropagation(); ROAD.goTo(i); }; tr.append(mk); });
+      tr.append(el('div', 'knob'));
+    }
+    tr.querySelectorAll('.tn').forEach((mk, i) => mk.classList.toggle('on', w.inTown && i === w.i));
+  }
+  $('r-track').lastChild.style.left = (f * 100).toFixed(3) + '%';
+}
+$('r-prev').onclick = () => ROAD.ready() && ROAD.step(-1);
+$('r-next').onclick = () => ROAD.ready() && ROAD.step(1);
+$('r-play').onclick = () => ROAD.ready() && ROAD.toggle();
+$('r-live').onclick = () => ROAD.ready() && ROAD.goLive();
+{ const tr = $('r-track'); let drag = false;
+  const at = e => { const r = tr.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  tr.addEventListener('pointerdown', e => { if (!ROAD.ready() || e.target.closest('.tn')) return; drag = true; tr.setPointerCapture(e.pointerId); ROAD.seek(at(e)); });
+  tr.addEventListener('pointermove', e => { if (drag) ROAD.seek(at(e), false); });
+  tr.addEventListener('pointerup', () => drag = false); }
+function headline(step) { const n = (OUT.news || []).length; if (n) { hlIndex = ((hlIndex + step) % n + n) % n; hlAt = Date.now(); drawBand(); } }
+function drawBand() {
+  const r = OUT, items = r.news || [], err = r.errors || {};
+  if (!items.length) {
+    $('hl-tp').textContent = 'HEADLINES'; $('hl-tp').style.color = ''; $('hl-mt').textContent = ''; $('hl-ct').textContent = '';
+    $('hl-tt').textContent = err.news ? 'Headlines offline: ' + err.news : r.offline ? 'Headlines switched off.' : 'Fetching the first headlines…';
+  } else {
+    hlIndex %= items.length; const it = items[hlIndex];
+    $('hl-tp').textContent = it.topic || 'NEWS'; $('hl-tp').style.color = TOPIC[it.topic] || 'var(--teal)';
+    $('hl-mt').textContent = [it.source, ageText(it.ts)].filter(Boolean).join('  ·  ');
+    const ct = $('hl-ct'); ct.innerHTML = ''; ct.append((r.news_note ? r.news_note + '  ·  ' : '') + (hlIndex + 1) + ' / ' + items.length + ' ');
+    const b1 = el('b', null, '‹'), b2 = el('b', null, '›'); b1.onclick = e => { e.stopPropagation(); headline(-1); }; b2.onclick = e => { e.stopPropagation(); headline(1); }; ct.append(b1, b2);
+    $('hl-tt').textContent = it.title; $('hl').title = it.link || '';
+  }
+  const w = r.weather, a = r.air;
+  if (w) {
+    $('wx-k').textContent = 'PUNE' + (r.weather_at && Date.now() / 1000 - r.weather_at > 2700 ? ' · ' + ago(Date.now() / 1000 - r.weather_at).toUpperCase() : '');
+    $('wx-t').textContent = (w.temp == null ? '—' : w.temp.toFixed(1)) + '°'; $('wx-c').textContent = w.words || '';
+    $('wx-s').textContent = 'FEELS ' + one(w.feels) + ' · HUM ' + one(w.humidity) + '%';
+    const [bn, bc] = aqiBand(a && a.aqi), aq = $('wx-a'); aq.innerHTML = '';
+    const b = el('b', null, a && a.aqi != null ? 'AQI ' + Math.round(a.aqi) : 'AQI --'); b.style.color = bc;
+    aq.append(b, [bn, a && a.pm25 != null ? 'PM2.5 ' + Math.round(a.pm25) : '', w.wind != null ? 'WIND ' + Math.round(w.wind) + ' ' + (w.wind_from || '') : ''].filter(Boolean).join(' · '));
+  } else {
+    $('wx-k').textContent = 'PUNE · WEATHER OFFLINE'; $('wx-t').textContent = ''; $('wx-c').textContent = ''; $('wx-s').textContent = 'readings come back when the internet does'; $('wx-a').textContent = '';
+  }
+}
+$('hl').onclick = () => { const it = (OUT.news || [])[hlIndex]; if (!it || !it.link) return; if (bridge) { deckApp('rail'); setTimeout(() => deckApp('dock'), 1600); } window.open(it.link, '_blank'); };
 async function loadOutside() {
   let r; try { r = await api('/api/outside'); } catch (e) { return; }
-  const k = JSON.stringify(r); if (k === outKey) return; outKey = k; OUT = r;
-  const w = r.weather, a = r.air, err = r.errors || {}, nowS = Date.now() / 1000;
-  const when = (what, every) => { const at = r[what + '_at']; if (!at) return err[what] ? 'not reached yet' : r.offline ? 'switched off' : 'asking…';
-    return (nowS - at > every * 3 ? 'OLD: ' : '') + ago(nowS - at) + (err[what] ? ' · last try failed' : ''); };
-  $('wxat').textContent = when('weather', 900);
-  $('wxt').textContent = w ? one(w.temp) + '°' : '—'; $('wxw').textContent = w ? w.words : '';
-  const kv = (box, rows) => { box.innerHTML = ''; for (const [k2, v] of rows) box.append(el('div', 'k', k2), el('div', 'v', v)); };
-  kv($('wxkv'), w ? [['FEELS', one(w.feels) + '°'], ['TODAY', one(w.low) + '° – ' + one(w.high) + '°'], ['RAIN', (w.rain_chance == null ? '—' : one(w.rain_chance) + '%') + (w.rain ? ' · ' + w.rain + ' mm now' : '')],
-                     ['WIND', one(w.wind) + ' km/h ' + (w.wind_from || '')], ['HUMIDITY', one(w.humidity) + '%'], ['CLOUD', one(w.cloud) + '%']] : [['', err.weather || '']]);
-  $('airat').textContent = 'US AQI · ' + when('air', 1800);
-  const band = a && a.aqi != null ? [50, 100, 150, 200, 300, 1e9].findIndex(v => a.aqi <= v) + 1 : 0;
-  $('aqi').textContent = a ? one(a.aqi) : '—'; $('aqi').className = 'pix t' + (band ? ' aq' + band : '');
-  $('aqiw').textContent = a ? a.words : '';
-  $('aqim').style.left = (a && a.aqi != null ? Math.min(100, a.aqi / 300 * 100) : 0).toFixed(1) + '%';
-  kv($('airkv'), a ? [['PM2.5', one(a.pm25) + ' µg/m³'], ['PM10', one(a.pm10) + ' µg/m³']] : [['', err.air || '']]);
-  $('newsat').textContent = (r.news ? r.news.length + ' headlines · ' : '') + when('news', 1200);
-  const list = $('news'), top0 = list.scrollTop; list.innerHTML = '';
-  if (!r.news || !r.news.length) list.append(el('div', 'empty', err.news ? 'No news reached the Mac yet (' + err.news + ').' : 'The news comes in a minute after the brain starts.'));
-  for (const n of r.news || []) {
-    const row = el('div', 'nrow'); row.title = n.link;
-    row.append(el('div', 's', n.source), el('div', 't', n.title), el('div', 'a', n.ts ? ago(nowS - n.ts) : ''));
-    row.onclick = () => { if (bridge) { deckApp('rail'); setTimeout(() => deckApp('dock'), 1600); } window.open(n.link, '_blank'); };
-    list.append(row);
-  }
-  list.scrollTop = top0;
+  const k = JSON.stringify(r); if (k === outKey) return; outKey = k; OUT = r; drawBand();
 }
+setInterval(() => { if (page !== 'buffer') return; if (Date.now() - hlAt >= 10000) headline(1); }, 1000);     // a new headline every ten seconds
 setInterval(() => { if (page === 'buffer') loadOutside(); }, 60000);
 const hm = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 function drawSky(t) {      // the real sun and moon over Baner, redrawn twice a second

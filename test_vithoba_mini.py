@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Vithoba MM-5 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
-model, Ollama off, stopping), remembering, the house, who may open it, BUFFER's weather, air and news (from canned answers, no network), and the page
+"""Vithoba MM-6 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
+model, Ollama off, stopping), remembering, the house, who may open it, BUFFER (the original river engine, if numpy is here) and its weather, air and headlines (from canned answers, no network), and the page
 over real HTTP."""
 import json
 import os
@@ -319,6 +319,40 @@ class Outside(unittest.TestCase):
             self.assertIn('weather', again.state()['errors'])
 
 
+import river as RIVER
+
+
+class Buffer(unittest.TestCase):
+    def test_sun_and_moon(self):
+        import datetime as dt
+        rise, sset = RIVER.sun_times(dt.date(2026, 12, 11), tz=5.5)          # Pune: 06:57 and 18:01 that day
+        self.assertAlmostEqual(rise, 6 + 57 / 60, delta=4 / 60); self.assertAlmostEqual(sset, 18 + 1 / 60, delta=4 / 60)
+        new = dt.datetime(2024, 4, 8, 18, 21, tzinfo=dt.timezone.utc).timestamp()
+        full = dt.datetime(2024, 4, 23, 23, 49, tzinfo=dt.timezone.utc).timestamp()
+        self.assertLess(min(RIVER.moon_phase(new), 1 - RIVER.moon_phase(new)), .03)
+        self.assertAlmostEqual(RIVER.moon_phase(full), .5, delta=.03)
+
+    @unittest.skipUnless(RIVER.PROBLEM is None, 'numpy is not installed: BUFFER says so on the page')
+    def test_the_river_road(self):
+        import zlib
+        r = RIVER.River()
+        m = r.meta(640, 220)
+        self.assertEqual(len(m['towns']), 12)                              # the twelve stops of the original road
+        self.assertEqual([t['kind'] for t in m['towns']][:4], ['alandi', 'dehu', 'gadhi', 'pandharpur'])
+        self.assertEqual(set(m['strips']), {'%s.%s' % (n, k) for n in ('far', 'mid', 'back', 'village', 'fore') for k in ('land',)}
+                         | {'%s.river' % n for n in ('far', 'mid', 'back', 'village')})
+        sky = r.picture(640, 220).sky()
+        for png in (sky, r.strip(640, 220, 'village', 'land')):
+            self.assertTrue(png.startswith(b'\x89PNG\r\n\x1a\n'))
+            w, h = int.from_bytes(png[16:20], 'big'), int.from_bytes(png[20:24], 'big')
+            i = png.index(b'IDAT'); n = int.from_bytes(png[i - 4:i], 'big')
+            self.assertEqual(len(zlib.decompress(png[i + 4:i + 4 + n])), h * (w + 1))
+        self.assertEqual(int.from_bytes(sky[16:20], 'big'), 640)
+        self.assertIsNone(r.strip(640, 220, 'nothing', 'land'))
+        with self.assertRaises(ValueError):
+            r.picture(99999, 5)
+
+
 class OverHTTP(Base):
     def test_the_page_and_the_api(self):
         srv = V.Server(('127.0.0.1', 0), V.handler_for(self.app))
@@ -330,7 +364,7 @@ class OverHTTP(Base):
             self.assertIn('VITHOBA', page); self.assertIn('/api/state', page)
             with urllib.request.urlopen(base + '/fonts/PixelifySans-600.ttf') as r:
                 self.assertEqual(r.headers['Content-Type'], 'font/ttf')
-            for js in ('/look.js', '/sky.js', '/buffer.js'):                      # the Stone & Inlay ornaments and the real sun and moon
+            for js in ('/look.js', '/sky.js', '/river.js'):                      # the Stone & Inlay ornaments and the real sun and moon
                 self.assertIn('src="%s"' % js, page)
                 with urllib.request.urlopen(base + js) as r:
                     self.assertIn('javascript', r.headers['Content-Type']); self.assertGreater(len(r.read()), 2000)
