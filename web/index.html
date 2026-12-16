@@ -435,7 +435,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .rev.live { color: var(--teal); }
 .vedit { padding: calc(var(--u) * .5) 0; border-top: var(--x) dashed #2a2216; display: grid; grid-template-columns: 1fr 1.4fr auto; gap: calc(var(--u) * .4); margin-top: calc(var(--u) * .4); }
 .vedit input:nth-child(4) { grid-column: 1 / 2; } .vedit input:nth-child(5) { grid-column: 2 / 4; }
-.vany { grid-template-columns: 1fr; } .vany .vt { color: var(--pophali); }
+.vany { grid-template-columns: 1fr; } .vany .vt { color: var(--pophali); } .vmute .vt { color: var(--saffron); }
 .vedit input { padding: calc(var(--u)*.35) calc(var(--u)*.5); font-size: calc(var(--u) * .82); min-width: 0; }
 .tab .w.fc { color: var(--teal); } .tab .w.fx { color: var(--saffron); }
 .foot .fc, .rsl.fc { color: var(--teal); }
@@ -470,7 +470,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 #today .donel { font-size: calc(var(--u) * .85); }
 /* MM-8: the mail, sorted by the brain */
 .mails { flex: 1; min-height: 0; }
-.ml { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * .7); padding: calc(var(--u) * .45) calc(var(--u) * .2); border-top: var(--x) dashed #2a2216; cursor: pointer; }
+.ml { display: grid; grid-template-columns: auto 1fr auto; gap: calc(var(--u) * .7); padding: calc(var(--u) * .45) calc(var(--u) * .2); border-top: var(--x) dashed #2a2216; cursor: pointer; }
 .ml:first-child { border-top: 0; } .ml:hover { background: var(--panel2); }
 .ml .k { font-family: 'Pix'; letter-spacing: .05em; font-size: calc(var(--u) * .66); padding: calc(var(--x) * 1) calc(var(--x) * 3); border: var(--x) solid currentColor; align-self: start; margin-top: .25em; }
 .ml .k.task { color: var(--teal); } .ml .k.read { color: var(--pophali); } .ml .k.fyi, .ml .k.old { color: var(--faint); } .ml .k.new { color: var(--saffron); }
@@ -479,6 +479,11 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .ml .ac { font-family: 'Pix'; letter-spacing: .05em; color: var(--teal2); font-size: calc(var(--u) * .66); }
 .ml .d { color: var(--dim); font-size: calc(var(--u) * .8); line-height: 1.35; margin-top: .15em; }
 .ml .f { color: var(--pophali); font-size: calc(var(--u) * .76); margin-top: .15em; }
+.ml .mute { padding: calc(var(--u)*.12) calc(var(--u)*.4) !important; font-size: calc(var(--u)*.62) !important; align-self: start; opacity: .55; }
+.ml:hover .mute { opacity: 1; }
+.due { font-family: 'Pix'; letter-spacing: .05em; font-size: calc(var(--u) * .66); color: var(--soft); border: var(--x) solid var(--line); padding: 0 calc(var(--x) * 3); margin-right: .5em; float: right; }
+.due.near { color: var(--saffron); border-color: var(--saffron); }
+.it .due { float: none; }
 .mailwhy { color: var(--saffron); font-size: calc(var(--u) * .82); line-height: 1.4; padding: calc(var(--u) * .4); }
 #today .tcol { grid-template-rows: auto minmax(0, 1fr); }
 #today .tcol > .card:last-child .wk { flex: none; }
@@ -1169,6 +1174,7 @@ function renderWork() {
     vt.onclick = () => { moving = moving === i.id ? null : i.id; renderWork(); };
     if (i.filed === 'filing') m.append(el('span', 'filing', 'THE BRAIN IS FILING IT…')); else m.append(vt);
     m.append(el('span', 'a', (i.ref ? '' : i.filed === 'brain' ? 'filed by the brain · ' : i.filed === 'words' ? 'by its words · ' : '') + ago(Date.now() / 1000 + skew - i.created) + (!i.ref && i.origin && i.origin !== 'deck' && i.origin !== 'mac mini' ? ' · from ' + i.origin : '')));
+    if (i.due) m.prepend(el('span', 'due' + (i.due <= soon() ? ' near' : ''), 'DUE ' + dueText(i.due)));
     mid.append(el('div', 't', i.text), m);
     if (i.ref) mid.append(el('div', 'ref', i.ref));
     const bs = el('div', 'bs');
@@ -1276,6 +1282,8 @@ function drawVEdit() {
   pl.append(el('div', 'wkn', 'Each venture: name, what it is, words that give it away, and the people who matter (names or addresses, with commas). Mail from them is never ignored.'));
   const any = el('div', 'vedit vany'); const ai = el('input', 'field'); ai.value = (W7.people || []).join(', '); ai.placeholder = 'people who matter, whatever the venture';
   any.append(el('div', 'vt', 'PEOPLE WHO MATTER · ANY VENTURE'), ai); pl.append(any);
+  const nv = el('div', 'vedit vany vmute'); const ni = el('input', 'field'); ni.value = ((W7.mail && W7.mail.muted) || []).join(', '); ni.placeholder = 'senders, addresses or words never to show';
+  nv.append(el('div', 'vt', 'NEVER SHOW · SENDERS, ADDRESSES OR WORDS'), ni); pl.append(nv);
   W7.ventures.concat([{ id: '', name: '', note: '', words: [], people: [] }]).forEach(v => {
     const r = el('div', 'vedit'); r.dataset.id = v.id;
     const f = (val, ph) => { const i = el('input', 'field'); i.value = val; i.placeholder = ph; return i; };
@@ -1288,18 +1296,26 @@ $('vchange').onclick = async () => {
   if (!vEditing) { vEditing = true; $('vchange').textContent = 'SAVE'; renderWork(); return; }
   const items = [...document.querySelectorAll('#plate .vedit:not(.vany)')].map(r => { const f = r.querySelectorAll('input'); return { id: r.dataset.id, name: f[0].value, note: f[1].value, words: f[2].value, people: f[3].value }; });
   vEditing = false; $('vchange').textContent = 'VENTURES & PEOPLE';
-  const anyp = document.querySelector('#plate .vany input');
-  await work('ventures', { ventures: items, people: anyp ? anyp.value : undefined });
+  const anyp = document.querySelector('#plate .vany:not(.vmute) input'), mut = document.querySelector('#plate .vmute input');
+  await work('ventures', { ventures: items, people: anyp ? anyp.value : undefined, muted: mut ? mut.value : undefined });
 };
 
 // ---------------------------------------------------------------- MM-8: the mail, sorted by the brain
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const soon = () => ymd(new Date(Date.now() + 2 * 86400000));
+function dueText(due) {
+  const t = ymd(new Date()), tm = ymd(new Date(Date.now() + 86400000));
+  if (due < t) return 'WAS ' + new Date(due + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }).toUpperCase();
+  if (due === t) return 'TODAY'; if (due === tm) return 'TOMORROW';
+  return new Date(due + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).toUpperCase().replace(',', '');
+}
 const MAILWHY = { 'not allowed': 'macOS has not let Vithoba read Mail yet. On the Mac mini: System Settings, Privacy & Security, Automation, and turn on Mail under python3.',
                   'mail closed': 'The Mail app is closed. Open it on the Mac mini (and leave it open) and Vithoba reads it every five minutes.',
                   'off': 'Reading mail is switched off.', 'waiting': 'The first look at Mail happens a minute after Vithoba starts.' };
 function renderMail() {
   const M = W7 && W7.mail, box = $('mails'); if (!M) return;
   const key = JSON.stringify([M.status, M.why, M.recent.map(r => [r.id, r.kind, r.state]), M.waiting, M.busy, M.sorting]);
-  $('mailn').textContent = M.status === 'reading' ? (M.last ? 'looked ' + ago(Date.now() / 1000 + skew - M.last) : '') + (M.waiting ? ' · ' + M.waiting + ' to sort' : '') : '';
+  $('mailn').textContent = M.status === 'reading' ? (M.last ? 'looked ' + ago(Date.now() / 1000 + skew - M.last) : '') + (M.waiting ? ' · ' + M.waiting + ' to sort' : '') + (M.hidden ? ' · ' + M.hidden + ' kept out today' : '') : '';
   $('mailgo').disabled = M.busy || !M.on;
   if (box.dataset.key === key) return; box.dataset.key = key; box.replaceChildren();
   if (M.status === 'looking') box.append(el('div', 'mailwhy', 'Reading Mail now. The first time it goes back a day, which can take a few minutes with a big inbox; the brain then sorts each one.'));
@@ -1314,7 +1330,13 @@ function renderMail() {
     mid.lastChild.prepend(el('span', 'ac', acct.toUpperCase() + ' · '));
     if (r.look && r.look.length) mid.append(el('div', 'f', 'OPEN: ' + r.look.join(' · ')));
     row.append(el('span', 'k ' + kind, { task: 'TASK', read: 'READ', fyi: 'FYI', new: 'NEW', old: 'OLD' }[kind] || kind.toUpperCase()), mid);
-    if (r.origin === 'mail') { row.title = 'Open it in Mail'; row.onclick = () => openMail(r.id); }
+    if (r.due) mid.prepend(el('span', 'due' + (r.due <= soon() ? ' near' : ''), dueText(r.due)));
+    if (r.origin === 'mail') {
+      row.title = 'Open it in Mail'; row.onclick = () => openMail(r.id);
+      const mu = el('button', 'btn warn mute', 'MUTE'); mu.title = 'Never show mail from ' + r.who + ' again (and take its tasks off the plate)';
+      mu.onclick = ev => { ev.stopPropagation(); work('mute', { id: r.id }); };
+      row.append(mu);
+    }
     box.append(row);
   });
   if (!M.recent.length && M.status === 'reading') box.append(el('div', 'empty', 'Nothing new worth your time yet. Newsletters and receipts are kept out of the way.'));

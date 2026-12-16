@@ -25,6 +25,9 @@ FIRST_HOURS = 24               # the first time, look this far back
 MOST = 30                      # at most this many new messages sorted in one go (the rest are kept, marked old)
 KINDS = ('task', 'read', 'fyi', 'ignore')
 RS, US = '\x1e', '\x1f'
+STALE_DAYS = 5                 # mail older than this, with nothing coming up, does not become a task
+DEFAULT_MUTED = ['workindia', 'acquire.com', 'naukri', 'apna.co', 'jobs-noreply@linkedin.com', 'jobalerts', 'internshala',
+                 'newsletter', 'marketing@', 'promotions']    # never shown, unless from someone who matters
 
 HEADS = '''on run argv
   set secsBack to (item 1 of argv) as integer
@@ -219,9 +222,45 @@ class Mail:
                     look TEXT DEFAULT '[]', state TEXT DEFAULT 'new', sorted REAL DEFAULT 0);
                 CREATE INDEX IF NOT EXISTS mail_at ON mail(at);
             ''')
+        cols = {r['name'] for r in store._q('PRAGMA table_info(mail)')}
+        for col in ('due', 'muted'):                                       # MM-8.3
+            if col not in cols:
+                store._w("ALTER TABLE mail ADD COLUMN %s TEXT DEFAULT ''" % col)
+        if store.get('muted') is None:
+            store.put('muted', DEFAULT_MUTED)
         work.mail = self
         if threaded:
             threading.Thread(target=self._loop, daemon=True).start()
+
+    # ------------------------------------------------------------ what he never wants to see
+    def muted(self):
+        return self.s.get('muted') or []
+
+    def set_muted(self, items):
+        if isinstance(items, str):
+            items = items.split(',')
+        clean = [' '.join(str(x).lower().split())[:80] for x in (items or []) if str(x).strip()][:100]
+        self.s.put('muted', clean)
+        return clean
+
+    def is_muted(self, sender, subject=''):
+        low = ('%s %s' % (sender or '', subject or '')).lower()
+        return next((w for w in self.muted() if len(w) >= 3 and w in low), None)
+
+    def mute(self, mid):
+        """Never show this sender again: their mail is put away and the things it put on the plate are taken off."""
+        m = self.s._q('SELECT * FROM mail WHERE id=?', (mid,), one=True)
+        if not m:
+            raise KeyError('no such mail')
+        found = re.search(r'<([^>]+@[^>]+)>', m['sender'] or '') or re.search(r'[\w.+-]+@[\w.-]+', m['sender'] or '')
+        who = (found.group(1) if found and found.groups() else found.group(0) if found else m['sender']).lower().strip()
+        if who and who not in self.muted():
+            self.set_muted(self.muted() + [who])
+        for r in self.s._q('SELECT id, sender FROM mail'):
+            if who and who in (r['sender'] or '').lower():
+                self.s._w("UPDATE mail SET kind='ignore', muted='you' WHERE id=?", (r['id'],))
+                self.s._w("UPDATE items SET state='dropped' WHERE mail=? AND state='open'", (r['id'],))
+        return who
 
     def _known(self, mid):
         return bool(self.s._q('SELECT id FROM mail WHERE mid=?', (mid,), one=True))
@@ -300,10 +339,21 @@ class Mail:
         files = json.loads(m['files'] or '[]')
         pv, person = self.w.by_person(m['sender']) if m['origin'] == 'mail' else (None, None)
         pname = next((v['name'] for v in vs if v['id'] == pv), 'no venture set')
-        ask = ('Something just reached him. Sort it for him. Answer only with JSON.\n'
-               'kind: "task" if there is work for him to do or someone is waiting on him; "read" if he must open or go through '
-               'something (a document, an attachment, a report); "fyi" if worth knowing but nothing to do; "ignore" for newsletters, '
-               'promotions, receipts, automatic notifications.\n'
+        hush = None if person else self.is_muted(m['sender'], m['subject']) if m['origin'] == 'mail' else None
+        if hush:                                               # on his never-show list: put away without asking the brain
+            self.s._w("UPDATE mail SET kind='ignore', muted=?, summary=?, state='sorted', sorted=? WHERE id=?",
+                      (hush, 'never shown (%s)' % hush, self.clock(), mid))
+            return
+        today = time.strftime('%A %d %B %Y', time.localtime(self.clock()))
+        sent = time.strftime('%A %d %B %Y', time.localtime(m['at'] or self.clock()))
+        ask = ('Something reached him. Sort it for him, strictly: he is busy, and only what needs HIM belongs on his list. '
+               'Answer only with JSON. Today is %s; this arrived %s.\n' % (today, sent) +
+               'kind: "task" only if a real person needs something from him personally (a reply, a decision, a signature, a meeting, '
+               'a payment he must make) or he has a deadline; "read" if he personally must open or go through a document sent to '
+               'him; "fyi" if worth knowing but nothing to do; "ignore" for anything sent to many people: newsletters, job portals '
+               'and job alerts, marketplaces, promotions, cold sales pitches, receipts, automatic notifications, social media.\n'
+               'due: the date of the deadline, meeting or event it is about, as YYYY-MM-DD, or "" if there is none. '
+               'Work out words like "tomorrow" or "Friday" from the date it arrived.\n'
                'tasks: for task or read, one to three short things to do, each under fourteen words, starting with a verb, naming '
                'who or what (e.g. "Reply to Avneer about the benchmark numbers"). Otherwise empty.\n'
                'look: the attachments or documents he needs to open, by name. summary: one line, under twenty words.\n'
@@ -312,8 +362,9 @@ class Mail:
                ('\n\nTHIS IS FROM SOMEONE WHO MATTERS TO HIM (%s, %s): never "ignore"; assume they may be waiting on him.' % (person, pname) if person else '') +
                '\n\n%s: %s\nSUBJECT: %s\n%s\n\n%s' % ('FROM' if m['origin'] == 'mail' else 'SHARED', m['sender'], m['subject'],
                                                      'ATTACHMENTS: ' + ', '.join(files) if files else '', (m['body'] or '')[:3500]))
-        schema = {'type': 'object', 'required': ['kind', 'venture', 'summary', 'tasks', 'look'], 'properties': {
+        schema = {'type': 'object', 'required': ['kind', 'venture', 'summary', 'tasks', 'look', 'due'], 'properties': {
             'kind': {'type': 'string', 'enum': list(KINDS)},
+            'due': {'type': 'string'},
             'venture': {'type': 'string', 'enum': names + ['NONE']},
             'summary': {'type': 'string'},
             'tasks': {'type': 'array', 'items': {'type': 'string'}},
@@ -330,6 +381,13 @@ class Mail:
             vid = pv or vid
             if kind == 'ignore':
                 kind = 'fyi'
+        due = str(out.get('due') or '').strip()[:10]
+        due = due if re.match(r'^20\d\d-[01]\d-[0-3]\d$', due) else ''
+        today = time.strftime('%Y-%m-%d', time.localtime(self.clock()))
+        if kind in ('task', 'read') and not person:            # old news: nothing coming up and not recent
+            age_days = (self.clock() - (m['at'] or self.clock())) / 86400
+            if (due and due < today) or (not due and age_days > STALE_DAYS):
+                kind = 'fyi'
         look = [str(x)[:120] for x in (out.get('look') or []) if str(x).strip()][:6]
         tasks = [str(t).strip()[:200] for t in (out.get('tasks') or []) if str(t).strip()][:3] if kind in ('task', 'read') else []
         if kind == 'read' and not tasks:
@@ -337,9 +395,10 @@ class Mail:
         who = _sender_name(m['sender']) if m['origin'] == 'mail' else m['sender']
         ref = ('MAIL%s · %s · %s' % (' ★' if person else '', who, m['subject']) if m['origin'] == 'mail' else 'SHARED · %s' % m['subject'])[:200]
         for t in tasks:
-            self.w.capture(t, venture=vid or None, origin='mail' if m['origin'] == 'mail' else m['origin'], filed_by='brain', ref=ref, mail=mid)
-        self.s._w('UPDATE mail SET kind=?, venture=?, summary=?, look=?, state=?, sorted=? WHERE id=?',
-                  (kind, vid, str(out.get('summary', ''))[:240], json.dumps(look), 'sorted', self.clock(), mid))
+            self.w.capture(t, venture=vid or None, origin='mail' if m['origin'] == 'mail' else m['origin'], filed_by='brain', ref=ref,
+                           mail=mid, due=due)
+        self.s._w('UPDATE mail SET kind=?, venture=?, summary=?, look=?, state=?, sorted=?, due=? WHERE id=?',
+                  (kind, vid, str(out.get('summary', ''))[:240], json.dumps(look), 'sorted', self.clock(), due, mid))
         if self.why.startswith('the brain'):
             self.why = ''
 
@@ -370,7 +429,7 @@ class Mail:
         return True
 
     def state(self):
-        rows = self.s._q("SELECT id, origin, account, venture, sender, subject, at, kind, venture, summary, look, state FROM mail "
+        rows = self.s._q("SELECT id, origin, account, venture, sender, subject, at, kind, venture, summary, look, state, due FROM mail "
                          "WHERE kind!='ignore' ORDER BY at DESC LIMIT 40")
         for r in rows:
             r['look'] = json.loads(r['look'] or '[]')
@@ -382,5 +441,6 @@ class Mail:
             if r['kind'] in counts:
                 counts[r['kind']] = r['n']
         waiting = self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n']
-        return {'sorting': self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n'] if self.busy else 0, 'on': self.on(), 'status': self.status if self.on() else 'off', 'why': self.why, 'last': self.last,
+        hidden = self.s._q("SELECT COUNT(*) AS n FROM mail WHERE kind='ignore' AND at>?", (day,), one=True)['n']
+        return {'hidden': hidden, 'muted': self.muted(), 'sorting': self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n'] if self.busy else 0, 'on': self.on(), 'status': self.status if self.on() else 'off', 'why': self.why, 'last': self.last,
                 'recent': rows, 'day': counts, 'waiting': waiting, 'busy': self.busy}

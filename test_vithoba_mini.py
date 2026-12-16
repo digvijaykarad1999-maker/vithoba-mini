@@ -294,6 +294,37 @@ class MailIn(Base):
         self.app.route('POST', '/api/work/ventures', {}, {'ventures': w.ventures(), 'people': 'Karan Yengul, Vinay Patil'})
         self.assertEqual(w.people(), ['Karan Yengul', 'Vinay Patil'])
 
+    def test_noise_dates_and_muting(self):
+        m, w = self.app.mail, self.app.work
+        now = time.time()
+        self.box = [{'mid': '<j1>', 'sender': 'WorkIndia <alerts@workindia.in>', 'subject': '50 new jobs near you', 'at': now - 100},
+                    {'mid': '<o1>', 'sender': 'Old Friend <of@x.in>', 'subject': 'Catching up', 'at': now - 9 * 86400},
+                    {'mid': '<d1>', 'sender': 'Times Pro <care@timespro.com>', 'subject': 'Recovery request', 'at': now - 200}]
+        def answer(body):
+            c = body['messages'][1]['content']
+            if c.startswith('File this note'):
+                return {'venture': 'UNSURE'}
+            self.assertNotIn('WorkIndia', c, 'a never-show sender is not even shown to the brain')
+            self.assertIn('Today is', c)
+            if 'Catching up' in c:
+                return {'kind': 'task', 'venture': 'NONE', 'summary': 'Old.', 'tasks': ['Reply to an old mail'], 'look': [], 'due': ''}
+            return {'kind': 'task', 'venture': 'NONE', 'summary': 'Confirm or close by Friday.', 'tasks': ['Confirm or close the Times Pro request'],
+                    'look': [], 'due': time.strftime('%Y-%m-%d', time.localtime(now + 2 * 86400))}
+        self.o.once = answer
+        m.look()
+        kinds = {r['mid']: (r['kind'], r['due']) for r in self.app.store._q('SELECT mid, kind, due FROM mail')}
+        self.assertEqual(kinds['<j1>'][0], 'ignore')
+        self.assertEqual(kinds['<o1>'][0], 'fyi', 'nine days old with nothing ahead: not a task')
+        self.assertEqual(kinds['<d1>'][0], 'task'); self.assertTrue(kinds['<d1>'][1])
+        early = w.capture('something without a date')
+        self.assertEqual([i['text'] for i in w.plate()][0], 'Confirm or close the Times Pro request', 'what is due comes first')
+        self.assertTrue(w.plate()[0]['due'])
+        dm = self.app.store._q("SELECT id FROM mail WHERE mid='<d1>'", one=True)['id']
+        self.app.route('POST', '/api/work/mute', {}, {'id': dm})
+        self.assertIn('care@timespro.com', m.muted())
+        self.assertEqual([i['text'] for i in w.plate()], ['something without a date'], 'its tasks are taken off the plate')
+        self.assertNotIn('Recovery request', [r['subject'] for r in m.state()['recent']])
+
     def test_mail_not_allowed_or_closed(self):
         import mail as M
         self.box = M.NotAllowed('execution error: Not authorized to send Apple events to Mail. (-1743)')

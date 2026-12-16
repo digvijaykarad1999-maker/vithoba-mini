@@ -62,7 +62,7 @@ class Work:
                 CREATE INDEX IF NOT EXISTS focus_started ON focus(started);
             ''')
         cols = {r['name'] for r in store._q('PRAGMA table_info(items)')}
-        for col, decl in (('ref', "TEXT DEFAULT ''"), ('mail', 'INTEGER DEFAULT 0')):   # MM-8: where a thing came from
+        for col, decl in (('ref', "TEXT DEFAULT ''"), ('mail', 'INTEGER DEFAULT 0'), ('due', "TEXT DEFAULT ''")):   # MM-8: where a thing came from
             if col not in cols:
                 store._w('ALTER TABLE items ADD COLUMN %s %s' % (col, decl))
         self.mail = None                    # the mail reader (mail.py), when there is one
@@ -157,7 +157,7 @@ class Work:
     def item(self, iid):
         return self.s._q('SELECT * FROM items WHERE id=?', (iid,), one=True)
 
-    def capture(self, text, venture=None, origin='deck', today=False, filed_by=None, ref='', mail=0):
+    def capture(self, text, venture=None, origin='deck', today=False, filed_by=None, ref='', mail=0, due=''):
         text = ' '.join(str(text or '').split())[:500]
         if not text:
             raise ValueError('nothing to capture')
@@ -166,8 +166,8 @@ class Work:
         else:
             vid = self.by_words(text) or ''
             filed = 'words' if vid else ('' if filed_by else 'filing')
-        iid = self.s._w('INSERT INTO items(text, venture, filed, created, origin, ref, mail) VALUES(?,?,?,?,?,?,?)',
-                        (text, vid, filed, self.clock(), str(origin)[:24], str(ref)[:200], int(mail or 0)))
+        iid = self.s._w('INSERT INTO items(text, venture, filed, created, origin, ref, mail, due) VALUES(?,?,?,?,?,?,?,?)',
+                        (text, vid, filed, self.clock(), str(origin)[:24], str(ref)[:200], int(mail or 0), str(due or '')[:10]))
         if today:
             try:
                 self.pick(iid, True)
@@ -225,7 +225,7 @@ class Work:
         return self.item(iid)
 
     def plate(self):
-        return self.s._q("SELECT * FROM items WHERE state='open' ORDER BY id DESC LIMIT 500")
+        return self.s._q("SELECT * FROM items WHERE state='open' ORDER BY CASE WHEN due='' THEN 1 ELSE 0 END, due, id DESC LIMIT 500")
 
     def done_on(self, day):
         return [i for i in self.s._q("SELECT * FROM items WHERE state='done' AND done_at>? ORDER BY done_at DESC",
@@ -271,11 +271,11 @@ class Work:
                 return
             vs = {v['id']: v['name'] for v in self.ventures()}
             wk = self.week()
-            lines = ['- #%d [%s] %s (captured %s%s)' % (i['id'], vs.get(i['venture'], 'unfiled'), i['text'], _age(self.clock() - i['created']),
-                                                    ', ' + i['ref'] if i.get('ref') else '') for i in plate]
+            lines = ['- #%d [%s] %s (captured %s%s%s)' % (i['id'], vs.get(i['venture'], 'unfiled'), i['text'], _age(self.clock() - i['created']),
+                                                      ', ' + i['ref'] if i.get('ref') else '', ', DUE ' + i['due'] if i.get('due') else '') for i in plate]
             hours = ['- %s: %s focused, %d done' % (r['name'], _hm(r['minutes']), r['done']) for r in wk['ventures']]
             ask = ('Choose %d thing(s) from his plate for today, %s. Prefer what moves a venture forward, what is waiting on him '
-                   '(things from his mail or his PA that someone is waiting on count most), '
+                   '(things from his mail or his PA that someone is waiting on count most, and anything DUE today or in the next two days comes first), '
                    'and a venture that has been quiet this week; do not pick three from one venture unless one is clearly urgent. '
                    'Give each a reason of at most twelve words, and one short sentence for him about the day. Answer only with JSON.\n\n'
                    'THE WEEK SO FAR:\n%s\n\nHIS PLATE:\n%s') % (free, time.strftime('%A %d %B', time.localtime(self.clock())),
