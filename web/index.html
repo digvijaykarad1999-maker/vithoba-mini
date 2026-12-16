@@ -437,6 +437,31 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .vedit input { padding: calc(var(--u)*.35) calc(var(--u)*.5); font-size: calc(var(--u) * .82); min-width: 0; }
 .tab .w.fc { color: var(--teal); } .tab .w.fx { color: var(--saffron); }
 .foot .fc, .rsl.fc { color: var(--teal); }
+/* MM-7.1: on the BenQ, what you type and read is bigger; the furniture around it is smaller */
+#today .lbl { font-size: calc(var(--u) * .95); }
+#today .btn { font-size: calc(var(--u) * .8); padding: calc(var(--u)*.35) calc(var(--u)*.75) calc(var(--u)*.4); }
+#today .chip { font-size: calc(var(--u) * .66); padding: calc(var(--u) * .22) calc(var(--u) * .45); gap: calc(var(--u) * .3); }
+#today .chips { margin-top: calc(var(--u) * .45); gap: calc(var(--u) * .28); }
+#today .vg { width: calc(var(--x) * 5); height: calc(var(--x) * 5); }
+#today .capt input { font-size: calc(var(--u) * 1.3); padding: calc(var(--u)*.55) calc(var(--u)*.8); }
+#today .capnote { font-size: calc(var(--u) * .66); }
+#today .it .t { font-size: calc(var(--u) * 1.15); line-height: 1.38; }
+#today .it .m .a { font-size: calc(var(--u) * .74); }
+#today .it .bs .btn { padding: calc(var(--u)*.15) calc(var(--u)*.42); font-size: calc(var(--u)*.75); }
+#today .slot .t { font-size: calc(var(--u) * 1.2); line-height: 1.28; }
+#today .slot .no { font-size: calc(var(--u) * 2.1); }
+#today .slot .bs .btn { padding: calc(var(--u)*.25) calc(var(--u)*.55); font-size: calc(var(--u)*.72); }
+#today .slot.empty .t { font-size: calc(var(--u) * .95); }
+#today .rev { font-size: calc(var(--u) * 1.02); }
+#today .said { font-size: calc(var(--u) * .85); }
+#today .tcol { grid-template-rows: auto minmax(0, 1fr); }
+#today .focus .ftime { font-size: calc(var(--u) * 2.9) !important; margin-top: calc(var(--u) * .4) !important; }
+#today .fwhat { font-size: calc(var(--u) * .85); margin-top: calc(var(--u) * .25); }
+#today .fbar { height: calc(var(--x) * 4); margin-top: calc(var(--u) * .5); }
+#today .fgo { margin-top: calc(var(--u) * .5); }
+#today .wk .n { font-size: calc(var(--u) * .8); } #today .wk .h { font-size: calc(var(--u) * .8); }
+#today .wkn { font-size: calc(var(--u) * .85); }
+#today .donel { font-size: calc(var(--u) * .85); }
 /* 4 HOUSE */
 #house { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u)*.7) calc(var(--u)*1.2); margin-top: calc(var(--u)*1.2); }
