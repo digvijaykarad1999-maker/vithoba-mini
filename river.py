@@ -204,8 +204,7 @@ class River:
 
     def meta(self, w, h):
         p = self.picture(w, h)
-        if p.meta is None:
-            p.sky()
+        p.sky()                                     # lights the strips for now, if the light has moved since
         with p.lock:
             m = dict(p.meta)
         m['now'] = time.time()
