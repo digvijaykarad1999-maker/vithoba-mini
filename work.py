@@ -276,43 +276,77 @@ class Work:
                 return
             vs = {v['id']: v['name'] for v in self.ventures()}
             wk = self.week()
-            lines = ['- #%d [%s] %s (captured %s%s%s)' % (i['id'], vs.get(i['venture'], 'unfiled'), i['text'], _age(self.clock() - i['created']),
-                                                      ', ' + i['ref'] if i.get('ref') else '', ', DUE ' + i['due'] if i.get('due') else '') for i in plate]
+            plate = plate[:60]
+            lines = ['%d. [%s] %s (captured %s%s%s)' % (n + 1, vs.get(i['venture'], 'unfiled'), i['text'], _age(self.clock() - i['created']),
+                                                     ', ' + i['ref'] if i.get('ref') else '', ', DUE ' + i['due'] if i.get('due') else '')
+                     for n, i in enumerate(plate)]
             hours = ['- %s: %s focused, %d done' % (r['name'], _hm(r['minutes']), r['done']) for r in wk['ventures']]
             ask = ('Choose %d thing(s) from his plate for today, %s. Prefer what moves a venture forward, what is waiting on him '
                    '(things from his mail or his PA that someone is waiting on count most, and anything DUE today or in the next two days comes first), '
                    'and a venture that has been quiet this week; do not pick three from one venture unless one is clearly urgent. '
-                   'Give each a reason of at most twelve words, and one short sentence for him about the day. Answer only with JSON.\n\n'
+                   'Give each its number from the list below and a reason of at most twelve words, and one short sentence for him about the day. '
+                   'Answer only with JSON, like {"picks": [{"n": 3, "why": "..."}], "note": "..."}.\n\n'
                    'THE WEEK SO FAR:\n%s\n\nHIS PLATE:\n%s') % (free, time.strftime('%A %d %B', time.localtime(self.clock())),
                                                               '\n'.join(hours), '\n'.join(lines))
             schema = {'type': 'object', 'required': ['picks', 'note'], 'properties': {
-                'picks': {'type': 'array', 'items': {'type': 'object', 'required': ['id', 'why'],
-                                                     'properties': {'id': {'type': 'integer'}, 'why': {'type': 'string'}}}},
+                'picks': {'type': 'array', 'items': {'type': 'object', 'required': ['n', 'why'],
+                                                     'properties': {'n': {'type': 'integer'}, 'why': {'type': 'string'}}}},
                 'note': {'type': 'string'}}}
-            out = self.b.o.once(self.b.model(), [{'role': 'system', 'content': self.b.system(work=False)}, {'role': 'user', 'content': ask}], schema)
-            ids = {i['id'] for i in plate}
+            try:
+                out = self.b.o.once(self.b.model(), [{'role': 'system', 'content': self.b.system(work=False)}, {'role': 'user', 'content': ask}], schema)
+            except Exception as e:
+                logging.warning('suggesting the three: %s', e)
+                out = {}
             picks = []
-            for p in (out or {}).get('picks') or []:
-                try:
-                    pid = int(p.get('id'))
-                except (TypeError, ValueError):
-                    continue
-                if pid in ids and pid not in [x[0] for x in picks]:
-                    picks.append((pid, str(p.get('why', ''))))
+            for p in (out or {}).get('picks') or [] if isinstance(out, dict) else []:
+                p = p if isinstance(p, dict) else {'n': p}
+                raw = p.get('n', p.get('id', p.get('number')))
+                found = re.search(r'\d+', str(raw if raw is not None else ''))
+                n = int(found.group(0)) if found else 0
+                item = plate[n - 1] if 1 <= n <= len(plate) else next((i for i in plate if i['id'] == n), None)
+                if item and item['id'] not in [x[0] for x in picks]:
+                    picks.append((item['id'], str(p.get('why', ''))[:160]))
+            note = str((out or {}).get('note', ''))[:300] if isinstance(out, dict) else ''
+            if len(picks) < free:                                    # the brain gave too few it could use: fill by rule
+                logging.info('suggesting the three: the brain gave %d usable pick(s); the rest by rule (answer: %s)', len(picks), str(out)[:300])
+                for iid, why in self._rule_picks(plate, free, {x[0] for x in picks}):
+                    picks.append((iid, why))
+                if not note:
+                    note = 'Chosen by what is due first, then what someone is waiting on, one per venture where possible.'
             if not picks:
-                self.said = 'The brain did not choose anything it could use. Try again, or choose with the star.'
+                self.said = 'Nothing on the plate could be chosen.'
                 return
             for x in self.three():                                   # the open picks make way; what is done stays
                 if x['state'] != 'done':
                     self.pick(x['id'], False)
             for pid, why in picks[:free]:
                 self.pick(pid, True, why)
-            self.said = str((out or {}).get('note', ''))[:300]
+            self.said = note
         except Exception as e:
             logging.warning('suggesting the three: %s', e)
             self.said = 'The brain could not choose just now (%s).' % str(e)[:120]
         finally:
             self.suggesting = False
+
+    def _rule_picks(self, plate, free, taken):
+        """Without the brain: due soonest, then mail from people who matter, then other mail, then the oldest; one per venture first."""
+        today = time.strftime('%Y-%m-%d', time.localtime(self.clock()))
+        def rank(i):
+            ref = i.get('ref') or ''
+            return (0 if i.get('due') and i['due'] <= today else 1 if i.get('due') else 2,
+                    i.get('due') or '9', 0 if '★' in ref else 1 if ref else 2, i['created'])
+        pool = sorted((i for i in plate if i['id'] not in taken), key=rank)
+        out, seen = [], set()
+        for second in (False, True):
+            for i in pool:
+                if len(out) >= free:
+                    return out
+                if i['id'] in [x[0] for x in out] or (not second and (i['venture'] or '?') in seen):
+                    continue
+                seen.add(i['venture'] or '?')
+                why = ('due ' + i['due']) if i.get('due') else ('someone is waiting on you' if (i.get('ref') or '').startswith(('MAIL', 'SHARED')) else 'on your plate longest')
+                out.append((i['id'], why))
+        return out
 
     # ------------------------------------------------------------ focus
     def running(self):

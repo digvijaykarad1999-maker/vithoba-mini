@@ -3,6 +3,7 @@
 model, Ollama off, stopping), remembering, the house, who may open it, BUFFER (the original river engine, if numpy is here) and its weather, air and headlines (from canned answers, no network), and the page
 over real HTTP."""
 import json
+import re
 import os
 import tempfile
 import threading
@@ -80,6 +81,12 @@ class Stand:
         self.httpd.shutdown(); self.httpd.server_close()
 
 
+def num(body, text):
+    """The number the brain is shown for a plate item."""
+    m = re.search(r'^(\d+)\. \[[^\]]*\] ' + re.escape(text), body['messages'][1]['content'], re.M)
+    return int(m.group(1)) if m else 0
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -142,18 +149,27 @@ class Today(Base):
         a = w.capture('sde: review the pull requests'); b = w.capture('dimiverse: pitch deck v2')
         c = w.capture('gurukul: timetable'); d = w.capture('flo101: hiring post')
         w.pick(a['id']); w.change(a['id'], state='done'); w.pick(b['id'])
-        self.o.once = {'picks': [{'id': 999, 'why': 'not a real one'}, {'id': c['id'], 'why': 'quiet all week'},
-                                 {'id': d['id'], 'why': 'waiting on you'}, {'id': b['id'], 'why': 'extra'}], 'note': 'Start with the timetable.'}
+        self.o.once = lambda body: {'picks': [{'n': 999, 'why': 'not a real one'}, {'n': '#%d' % num(body, 'gurukul: timetable'), 'why': 'quiet all week'},
+                                              {'n': num(body, 'flo101: hiring post'), 'why': 'waiting on you'},
+                                              {'n': num(body, 'dimiverse: pitch deck v2'), 'why': 'extra'}], 'note': 'Start with the timetable.'}
         self.assertTrue(w.suggest())
         th = w.three()
         self.assertEqual([x['id'] for x in th], [a['id'], c['id'], d['id']], 'the done one stays; two free slots filled; unknown ids ignored')
         self.assertEqual(th[1]['why'], 'quiet all week')
         self.assertEqual(w.said, 'Start with the timetable.')
         self.assertIn('Choose 2 thing(s)', self.o.asked[-1][1]['messages'][1]['content'])
-        self.o.once = {'picks': [], 'note': ''}
+        w.pick(c['id'], False); w.pick(d['id'], False)
+        e = w.capture('vishanti: fee draft', due=time.strftime('%Y-%m-%d'))
+        self.o.once = {'picks': [{'id': 'the timetable'}], 'note': ''}
         w.suggest()
-        self.assertEqual(len(w.three()), 3, 'a useless answer changes nothing')
-        self.assertIn('did not choose', w.said)
+        th = w.three()
+        self.assertEqual(len(th), 3, 'an answer it cannot use: Vithoba chooses by rule, so the button always gives three')
+        self.assertEqual(th[1]['id'], e['id'], 'what is due today first'); self.assertIn('due', th[1]['why'])
+        self.assertIn('Chosen by', w.said)
+        self.o.once = ''
+        w.pick(th[1]['id'], False); w.pick(th[2]['id'], False)
+        w.suggest()
+        self.assertEqual(len(w.three()), 3, 'and when the brain says nothing at all')
 
     def test_focus_and_the_week(self):
         w = self.app.work
@@ -431,7 +447,8 @@ class MailIn(Base):
     def test_the_three_chosen_each_morning(self):
         w = self.app.work
         a = w.capture('sde: review PRs'); b = w.capture('flo101: reply to Avneer')
-        self.o.once = {'picks': [{'id': b['id'], 'why': 'Avneer is waiting'}, {'id': a['id'], 'why': 'quick'}], 'note': 'Reply first.'}
+        self.o.once = lambda body: {'picks': [{'n': num(body, 'flo101: reply to Avneer'), 'why': 'Avneer is waiting'},
+                                              {'n': num(body, 'sde: review PRs'), 'why': 'quick'}], 'note': 'Reply first.'}
         lt = time.localtime()
         six = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 6, 0, 0, 0, 0, -1))
         w.clock = lambda: six

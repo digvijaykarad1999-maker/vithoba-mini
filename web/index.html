@@ -487,6 +487,45 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .mailwhy { color: var(--saffron); font-size: calc(var(--u) * .82); line-height: 1.4; padding: calc(var(--u) * .4); }
 #today .tcol { grid-template-rows: auto minmax(0, 1fr); }
 #today .tcol > .card:last-child .wk { flex: none; }
+/* MM-9: TODAY in four whole pages, one at a time: NOW (the three and the timer), PLATE, MAIL, WEEK */
+#today { grid-template-columns: 1fr !important; grid-template-rows: auto minmax(0, 1fr); gap: calc(var(--u) * .8) !important; }
+.tbar { display: flex; gap: calc(var(--u) * .6); }
+.tsub { all: unset; cursor: pointer; display: flex; align-items: baseline; gap: calc(var(--u) * .7); padding: calc(var(--u) * .45) calc(var(--u) * 1.3);
+        background: var(--panel); border: var(--x) solid var(--line); box-shadow: inset 0 calc(var(--x) * -2) 0 #000; }
+.tsub .k { font-family: 'Pix'; letter-spacing: .08em; font-size: calc(var(--u) * 1.05); color: var(--soft); }
+.tsub small { font-size: calc(var(--u) * .72); color: var(--dim); }
+.tsub:hover { border-color: var(--gold2); }
+.tsub.on { border-color: var(--gold); background: var(--panel3); box-shadow: inset 0 calc(var(--x) * -3) 0 var(--gold); }
+.tsub.on .k { color: var(--pophali); }
+.tsub small b { color: var(--saffron); font-weight: 500; }
+.tview { display: none; min-height: 0; gap: calc(var(--u) * .9); }
+.tview.on { display: grid; }
+#tv-now { grid-template-columns: 1.75fr 1fr; }
+#tv-plate, #tv-mail { grid-template-columns: 1fr; }
+#tv-week { grid-template-columns: 1fr 1.2fr; }
+#today #tv-now .slots { height: auto; flex: 1; min-height: 0; margin-top: calc(var(--u) * 1); gap: calc(var(--u) * .9); }
+#today #tv-now .slot { padding: calc(var(--u) * .9) calc(var(--u) * 1.1); }
+#today #tv-now .slot .t { font-size: calc(var(--u) * 1.75); line-height: 1.3; -webkit-line-clamp: 3; }
+#today #tv-now .slot .no { font-size: calc(var(--u) * 3.4); }
+#today #tv-now .slot .why { font-size: calc(var(--u) * .95); }
+#today #tv-now .slot .bs .btn { font-size: calc(var(--u) * .9); padding: calc(var(--u)*.4) calc(var(--u)*.8); }
+#today #tv-now .slot.empty .t { font-size: calc(var(--u) * 1.15); }
+#today #tv-now .said { font-size: calc(var(--u) * 1); }
+#today #tv-now .focus { justify-content: flex-start; }
+#today #tv-now .focus .ftime { font-size: calc(var(--u) * 5.2) !important; margin-top: calc(var(--u) * 1.2) !important; }
+#today #tv-now .fwhat { font-size: calc(var(--u) * 1); }
+.nowmore { margin-top: auto; padding-top: calc(var(--u) * 1); border-top: var(--x) dashed #2a2216; display: grid; gap: calc(var(--u) * .5); }
+.nowmore a { cursor: pointer; color: var(--soft); font-size: calc(var(--u) * .95); text-decoration: none; }
+.nowmore a b { font-family: 'Pix'; letter-spacing: .05em; color: var(--pophali); font-weight: 400; margin-right: .6em; }
+.nowmore a:hover { color: var(--fg); }
+#tv-plate .plate .it .t { font-size: calc(var(--u) * 1.3); }
+#tv-mail .mails { flex: 1; min-height: 0; margin-top: calc(var(--u) * .8); }
+#tv-mail .ml .s { font-size: calc(var(--u) * 1.15); } #tv-mail .ml .d { font-size: calc(var(--u) * .95); }
+#tv-week .wk { margin-top: calc(var(--u) * 1.2); gap: calc(var(--u) * .7) calc(var(--u) * 1); }
+#tv-week .wk .n, #tv-week .wk .h { font-size: calc(var(--u) * 1.05); }
+#tv-week .wk .bar { height: calc(var(--x) * 9); }
+#today #tv-week #wknote { display: block; font-size: calc(var(--u) * 1); }
+#tv-week .rev { margin-top: calc(var(--u) * .8); font-size: calc(var(--u) * 1.1); }
 /* 4 HOUSE */
 #house { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u)*.7) calc(var(--u)*1.2); margin-top: calc(var(--u)*1.2); }
@@ -627,29 +666,42 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
     </section>
     <!-- 7 TODAY -->
     <section class="page" id="today">
-      <div class="box card"><div class="lbl pix">TODAY · THREE THINGS<small id="tdate"></small></div>
-        <div class="slots" id="slots"></div>
-        <div class="trow"><button class="btn big" id="suggest" title="The brain picks the open slots from the plate, minding which venture has been quiet">SUGGEST THREE</button><div class="said" id="said"></div></div>
-        <div class="revh"><div class="lbl pix">FROM YOUR MAIL<small id="mailn"></small></div><button class="btn" id="mailgo" title="Look in Mail now">READ NOW</button></div>
-        <div class="mails well" id="mails"></div></div>
-      <div class="box card"><div class="lbl pix">CAPTURE · THE PLATE<small id="platen"></small></div>
-        <div class="capt"><input id="capin" autocomplete="off" placeholder="A thought, a task, a call to make…"><button class="btn big" id="capgo">FILE IT</button></div>
-        <div class="capnote" id="capnote"></div>
-        <div class="chips" id="platef"></div>
-        <div class="plate well" id="plate"></div>
-        <div class="donel" id="donel"></div>
-        <div class="row-end"><button class="btn" id="vchange">VENTURES & PEOPLE</button></div></div>
-      <div class="tcol">
+      <div class="tbar">
+        <button class="tsub on" data-v="now"><span class="k">NOW</span><small id="tsn-now">your three</small></button>
+        <button class="tsub" data-v="plate"><span class="k">PLATE</span><small id="tsn-plate"></small></button>
+        <button class="tsub" data-v="mail"><span class="k">MAIL</span><small id="tsn-mail"></small></button>
+        <button class="tsub" data-v="week"><span class="k">WEEK</span><small id="tsn-week">hours · evening review</small></button>
+      </div>
+      <div class="tview on" id="tv-now">
+        <div class="box card"><div class="lbl pix">TODAY · THREE THINGS<small id="tdate"></small></div>
+          <div class="slots" id="slots"></div>
+          <div class="trow"><button class="btn big" id="suggest" title="The brain picks the open slots from the plate, minding what is due and who is waiting">SUGGEST THREE</button><div class="said" id="said"></div></div></div>
         <div class="box card focus" id="focusbox"><div class="lbl pix">FOCUS<small id="focusn">one venture at a time</small></div>
           <div class="chips" id="fv"></div>
           <div class="ftime" id="ftime">25:00</div>
           <div class="fwhat" id="fwhat"></div>
           <div class="fbar" id="fbar"></div>
-          <div class="fgo"><div class="chips" id="flen"></div><button class="btn big" id="fgo">START</button></div></div>
+          <div class="fgo"><div class="chips" id="flen"></div><button class="btn big" id="fgo">START</button></div>
+          <div class="nowmore" id="nowmore"></div></div>
+      </div>
+      <div class="tview" id="tv-plate">
+        <div class="box card"><div class="lbl pix">CAPTURE · THE PLATE<small id="platen"></small></div>
+          <div class="capt"><input id="capin" autocomplete="off" placeholder="A thought, a task, a call to make…"><button class="btn big" id="capgo">FILE IT</button></div>
+          <div class="capnote" id="capnote"></div>
+          <div class="chips" id="platef"></div>
+          <div class="plate well" id="plate"></div>
+          <div class="donel" id="donel"></div>
+          <div class="row-end"><button class="btn" id="vchange">VENTURES & PEOPLE</button></div></div>
+      </div>
+      <div class="tview" id="tv-mail">
+        <div class="box card"><div class="revh"><div class="lbl pix">FROM YOUR MAIL<small id="mailn"></small></div><button class="btn" id="mailgo" title="Look in Mail now">READ NOW</button></div>
+          <div class="mails well" id="mails"></div></div>
+      </div>
+      <div class="tview" id="tv-week">
         <div class="box card"><div class="lbl pix">THE WEEK<small id="wkn">where the hours went</small></div>
           <div class="wk" id="wk"></div>
-          <div class="wkn" id="wknote"></div>
-          <div class="revh"><div class="lbl pix">EVENING REVIEW<small id="revd"></small></div><button class="btn" id="revopen" title="Read it whole, and talk it over">OPEN</button><button class="btn big" id="revgo" title="The brain reads the day and the week and writes it">WRITE IT</button></div>
+          <div class="wkn" id="wknote"></div></div>
+        <div class="box card"><div class="revh"><div class="lbl pix">EVENING REVIEW<small id="revd"></small></div><button class="btn" id="revopen" title="Read it whole, and talk it over">OPEN</button><button class="btn big" id="revgo" title="The brain reads the day and the week and writes it">WRITE IT</button></div>
           <div class="rev well" id="rev"></div></div>
       </div>
     </section>
@@ -1215,7 +1267,7 @@ function renderWork() {
   $('wknote').replaceChildren(q ? (() => { const s = el('span'); s.append(el('b', null, q.name), document.createTextNode(' has had the least of you this week.')); return s; })()
     : document.createTextNode('Focus sessions show up here, venture by venture.'));
   if (vEditing) drawVEdit();
-  renderReview(); renderMail(); focusEverywhere();
+  renderReview(); renderMail(); focusEverywhere(); tCounts();
 }
 function renderReview() {
   if (!W7) return;
@@ -1301,6 +1353,33 @@ $('vchange').onclick = async () => {
   const anyp = document.querySelector('#plate .vany:not(.vmute):not(.vcircle) input'), mut = document.querySelector('#plate .vmute input'), cir = document.querySelector('#plate .vcircle input');
   await work('ventures', { ventures: items, people: anyp ? anyp.value : undefined, muted: mut ? mut.value : undefined, circle: cir ? cir.value : undefined });
 };
+
+// ---------------------------------------------------------------- MM-9: TODAY's four pages, one at a time
+let tView = localStorage.getItem('vithoba.tview') || 'now';
+function showT(v) {
+  tView = v; localStorage.setItem('vithoba.tview', v);
+  document.querySelectorAll('#today .tsub').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('#today .tview').forEach(t => t.classList.toggle('on', t.id === 'tv-' + v));
+  if (v === 'plate') setTimeout(() => $('capin').focus(), 30);
+}
+document.querySelectorAll('#today .tsub').forEach(b => b.onclick = () => showT(b.dataset.v));
+showT(tView);
+function tCounts() {
+  if (!W7) return;
+  const today = ymd(new Date()), near = soon();
+  const due = W7.plate.filter(i => i.due && i.due <= near).length;
+  const M = W7.mail || { recent: [] };
+  const need = (M.recent || []).filter(r => r.kind === 'task' || r.kind === 'read').length;
+  const left = W7.three.filter(x => x.state !== 'done').length;
+  $('tsn-now').textContent = W7.three.length ? left + ' of ' + W7.three.length + ' left' : 'choose three';
+  $('tsn-plate').replaceChildren(document.createTextNode(W7.plate.length + ' open'), ...(due ? [document.createTextNode(' · '), el('b', '', due + ' due soon')] : []));
+  $('tsn-mail').replaceChildren(...(need ? [el('b', '', need + ' need you')] : [document.createTextNode('nothing needs you')]));
+  const nm = $('nowmore'); nm.replaceChildren();
+  const link = (k, t, v) => { const a = el('a'); a.append(el('b', '', k), document.createTextNode(t)); a.onclick = () => showT(v); nm.append(a); };
+  if (due) link('PLATE', due + ' thing' + (due > 1 ? 's' : '') + ' due in the next two days', 'plate');
+  if (need) link('MAIL', need + ' mail' + (need > 1 ? 's' : '') + ' need you', 'mail');
+  link('WEEK', 'where the hours went, and the evening review', 'week');
+}
 
 // ---------------------------------------------------------------- MM-8: the mail, sorted by the brain
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
