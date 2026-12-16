@@ -1479,7 +1479,7 @@ function renderSlack() {                   // MM-11: Slack, read only
   if (slackErr && Date.now() < slackErrT) { n.className = 'bad'; n.textContent = slackErr; return; }
   n.className = L.why ? 'bad' : '';
   n.textContent = L.why ? L.why : !L.on ? 'read only · Vithoba never posts · not connected yet'
-    : 'read only · ' + (L.team ? L.team + ' · ' : '') + (L.busy ? 'reading now…' : L.last ? L.count + (L.count === 1 ? ' message' : ' messages') + ' · looked ' + ago(Date.now() / 1000 + skew - L.last) : 'connected, first look soon');
+    : 'read only · ' + (L.team ? L.team + ' · ' : '') + (L.busy ? 'reading now…' : L.last ? L.count + (L.count === 1 ? ' message' : ' messages') + (L.convs ? ' from ' + L.convs + ' conversations' : '') + ' · looked ' + ago(Date.now() / 1000 + skew - L.last) : 'connected, first look soon');
   $('slackkey').placeholder = L.on ? 'connected (' + L.key + ') · paste a new key to replace it' : 'paste your Slack key here (it starts with xoxp-)';
 }
 $('slackgo').onclick = async () => {               // MM-11.2: what went wrong is said right here, not on another tab

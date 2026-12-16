@@ -21,10 +21,10 @@ import urllib.request
 API = 'https://slack.com/api/'
 READ_ONLY = ('auth.test', 'users.conversations', 'conversations.history', 'users.list')   # nothing else is ever called
 EVERY = 300                    # seconds between looks
-FIRST = 3 * 86400              # the first look goes three days back
+FIRST = 14 * 86400             # the first look at a conversation goes two weeks back
 KEEP = 60 * 86400              # messages older than this are let go
 GAP = 1.1                      # seconds between calls
-MOST_CH = 150                  # conversations looked at in one round, the most recently active first
+PER_ROUND = 60                 # conversations looked at in one round (besides all that spoke this week)
 
 
 class NotAllowed(Exception):
@@ -60,6 +60,7 @@ class Slack:
         self.busy, self.why, self.last = False, '', 0
         self.names = {}
         self.lock = threading.Lock()
+        self.convs = 0
         with store.lock, store.db:
             store.db.executescript('''
                 CREATE TABLE IF NOT EXISTS slack (id INTEGER PRIMARY KEY, ch TEXT, chname TEXT DEFAULT '', kind TEXT DEFAULT '',
@@ -113,10 +114,11 @@ class Slack:
                 cursor = (r.get('response_metadata') or {}).get('next_cursor') or ''
                 if not cursor:
                     break
-            convs.sort(key=lambda c: float(seen.get(c['id'], 0) or 0), reverse=True)
-            for c in convs[:MOST_CH]:
-                n += self._read(c, me['user'], seen)
+            checked = self.s.get('slack_checked') or {}
+            n += self._round(convs[::-1], me['user'], seen, checked)     # Slack lists the oldest first: newest first here
             self.s.put('slack_seen', seen)
+            self.s.put('slack_checked', checked)
+            self.convs = len(convs)
             self.s._w('DELETE FROM slack WHERE at<?', (self.clock() - KEEP,))
             self.why, self.last = '', self.clock()
             if n:
@@ -129,6 +131,25 @@ class Slack:
         finally:
             self.busy = False
             self.lock.release()
+        return n
+
+    def _round(self, convs, me, seen, checked):
+        """MM-11.3: which conversations to read this round. He is in hundreds (mostly group DMs). Every round: all that
+        spoke in the last week; then those looked at longest ago, so every one is reached within a few rounds. The very
+        first round reads them all (a few minutes, once)."""
+        now, n = self.clock(), 0
+        first = not checked
+        live = [c for c in convs if float(seen.get(c['id'], 0) or 0) > now - 7 * 86400]
+        rest = sorted((c for c in convs if c not in live), key=lambda c: checked.get(c['id'], 0))
+        pick = live + rest[:(len(rest) if first else max(0, PER_ROUND - len(live)))]
+        for c in pick:
+            try:
+                n += self._read(c, me, seen)
+            except Exception as e:                                 # one conversation Slack will not show: go on with the rest
+                if str(e) in ('invalid_auth', 'token_revoked', 'not_authed', 'account_inactive', 'missing_scope'):
+                    raise
+                logging.info('slack %s: %s', c.get('id'), e)
+            checked[c['id']] = now
         return n
 
     def _people(self):
@@ -152,8 +173,12 @@ class Slack:
     def _chname(self, c):
         if c.get('is_im'):
             return 'DM · ' + self.names.get(c.get('user', ''), c.get('user', ''))
-        if c.get('is_mpim'):
-            return 'group DM'
+        if c.get('is_mpim'):                                   # mpdm-anju.hiranwar--avneer.bhadauria--digvijay-1: who is in it
+            me = (self.s.get('slack_me') or {}).get('user', '')
+            handles = re.sub(r'^mpdm-|-\d+$', '', c.get('name') or '').split('--')
+            mine = self.names.get(me, '').lower()
+            who = [h for h in handles if h and not h.startswith('digvijay') and h.lower() != mine]
+            return 'group · ' + ', '.join(who)[:120]
         return '#' + (c.get('name') or c['id'])
 
     def plain(self, text):
@@ -215,4 +240,5 @@ class Slack:
         me = self.s.get('slack_me') or {}
         n = self.s._q('SELECT COUNT(*) AS n FROM slack', one=True)['n']
         return {'on': bool(self.token()), 'team': me.get('team', ''), 'busy': self.busy, 'why': self.why, 'last': self.last, 'count': n,
+                'convs': self.convs,
                 'key': (self.token()[:9] + '…') if self.token() else ''}

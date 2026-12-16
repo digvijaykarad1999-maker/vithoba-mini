@@ -364,6 +364,15 @@ class Acting(Base):
         content = self.o.asked[-1][1]['messages'][-1]['content']
         self.assertIn('LSC onboarding SOP v1.1', content); self.assertIn('SLACK TO HIM', content)
         self.assertEqual(b.s.messages(j.chat, 10)[0]['text'], 'what did Suhrud say about the LSC onboarding?', 'what is kept is only his words')
+        # hundreds of conversations: the first round reads them all; later rounds the lively ones and the longest unread
+        many = [{'id': 'G%d' % i, 'is_mpim': True, 'name': 'mpdm-anju.hiranwar--avneer.bhadauria--digvijaykarad1999-%d' % i} for i in range(300)]
+        said.update({c['id']: [] for c in many}); said['G299'] = [{'ts': '%.6f' % (t - 300), 'user': 'UV', 'text': 'flo101 payroll is due Friday'}]
+        sl.fetch = lambda m, p, tk: {'ok': True, 'channels': many} if m == 'users.conversations' else fake(m, p, tk)
+        calls.clear(); sl.s.put('slack_checked', None); sl.look()
+        self.assertEqual(calls.count('conversations.history'), 300)
+        self.assertIn('group · anju.hiranwar, avneer.bhadauria', [r['chname'] for r in sl.search(['payroll'])])
+        calls.clear(); sl.look()
+        self.assertEqual(calls.count('conversations.history'), SL.PER_ROUND, 'later rounds: the lively one and the longest unread')
         b.ask('anything on the franchise?', chat=j.chat)
         self.assertIn('Need your nod on the Gurukul franchise MOU', self.o.asked[-1][1]['messages'][-1]['content'])
         # an order: a draft, shown in the conversation; nothing sent
