@@ -209,6 +209,8 @@ class Mail:
         vs = self.w.ventures()
         names = [v['name'] for v in vs]
         files = json.loads(m['files'] or '[]')
+        pv, person = self.w.by_person(m['sender']) if m['origin'] == 'mail' else (None, None)
+        pname = next((v['name'] for v in vs if v['id'] == pv), '')
         ask = ('Something just reached him. Sort it for him. Answer only with JSON.\n'
                'kind: "task" if there is work for him to do or someone is waiting on him; "read" if he must open or go through '
                'something (a document, an attachment, a report); "fyi" if worth knowing but nothing to do; "ignore" for newsletters, '
@@ -218,6 +220,7 @@ class Mail:
                'look: the attachments or documents he needs to open, by name. summary: one line, under twenty words.\n'
                'venture: which of his ventures it belongs to, or NONE.\n\nHIS VENTURES:\n' +
                '\n'.join('- %s%s' % (v['name'], ' (%s)' % v['note'] if v.get('note') else '') for v in vs) +
+               ('\n\nTHIS IS FROM SOMEONE WHO MATTERS TO HIM (%s, %s): never "ignore"; assume they may be waiting on him.' % (person, pname) if pv else '') +
                '\n\n%s: %s\nSUBJECT: %s\n%s\n\n%s' % ('FROM' if m['origin'] == 'mail' else 'SHARED', m['sender'], m['subject'],
                                                      'ATTACHMENTS: ' + ', '.join(files) if files else '', (m['body'] or '')[:3500]))
         schema = {'type': 'object', 'required': ['kind', 'venture', 'summary', 'tasks', 'look'], 'properties': {
@@ -234,12 +237,16 @@ class Mail:
             return                                             # stays new; tried again next time
         kind = out.get('kind') if out.get('kind') in KINDS else 'fyi'
         vid = next((v['id'] for v in vs if v['name'].lower() == str(out.get('venture', '')).lower()), '')
+        if pv:                                                 # his own list wins over the brain's guess
+            vid = pv
+            if kind == 'ignore':
+                kind = 'fyi'
         look = [str(x)[:120] for x in (out.get('look') or []) if str(x).strip()][:6]
         tasks = [str(t).strip()[:200] for t in (out.get('tasks') or []) if str(t).strip()][:3] if kind in ('task', 'read') else []
         if kind == 'read' and not tasks:
             tasks = ['Go through ' + (', '.join(look) if look else '“%s”' % m['subject'][:80])]
         who = _sender_name(m['sender']) if m['origin'] == 'mail' else m['sender']
-        ref = ('MAIL · %s · %s' % (who, m['subject']) if m['origin'] == 'mail' else 'SHARED · %s' % m['subject'])[:200]
+        ref = ('MAIL%s · %s · %s' % (' ★' if pv else '', who, m['subject']) if m['origin'] == 'mail' else 'SHARED · %s' % m['subject'])[:200]
         for t in tasks:
             self.w.capture(t, venture=vid or None, origin='mail' if m['origin'] == 'mail' else m['origin'], filed_by='brain', ref=ref, mail=mid)
         self.s._w('UPDATE mail SET kind=?, venture=?, summary=?, look=?, state=?, sorted=? WHERE id=?',
@@ -274,11 +281,12 @@ class Mail:
         return True
 
     def state(self):
-        rows = self.s._q("SELECT id, origin, account, sender, subject, at, kind, venture, summary, look, state FROM mail "
+        rows = self.s._q("SELECT id, origin, account, venture, sender, subject, at, kind, venture, summary, look, state FROM mail "
                          "WHERE kind!='ignore' ORDER BY at DESC LIMIT 40")
         for r in rows:
             r['look'] = json.loads(r['look'] or '[]')
             r['who'] = _sender_name(r['sender']) if r['origin'] == 'mail' else r['sender']
+            r['matters'] = bool(r['origin'] == 'mail' and self.w.by_person(r['sender'])[0])
         day = self.clock() - 86400
         counts = {k: 0 for k in KINDS}
         for r in self.s._q("SELECT kind, COUNT(*) AS n FROM mail WHERE at>? GROUP BY kind", (day,)):

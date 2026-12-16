@@ -95,12 +95,26 @@ class Work:
             if isinstance(words, str):
                 words = words.split(',')
             words = [' '.join(str(w).lower().split())[:30] for w in words if str(w).strip()][:12]
-            clean.append({'id': vid, 'name': name, 'note': ' '.join(str(v.get('note', '')).split())[:120], 'words': words})
+            people = v.get('people', [])
+            if isinstance(people, str):
+                people = people.split(',')
+            people = [' '.join(str(x).split())[:80] for x in people if str(x).strip()][:30]
+            clean.append({'id': vid, 'name': name, 'note': ' '.join(str(v.get('note', '')).split())[:120], 'words': words, 'people': people})
         gone = set(old) - taken
         for vid in gone:                                              # their things stay on the plate, unfiled
             self.s._w("UPDATE items SET venture='', filed='' WHERE venture=?", (vid,))
         self.s.put('ventures', clean)
         return clean
+
+    def by_person(self, sender):
+        """The venture of someone who matters, if the sender is one of them (by name or address)."""
+        low = ' '.join(str(sender or '').lower().split())
+        for v in self.ventures():
+            for p in v.get('people') or []:
+                p = p.lower().strip()
+                if len(p) >= 3 and p in low:
+                    return v['id'], p
+        return None, None
 
     def by_words(self, text):
         """The venture the words name plainly, if exactly one does."""

@@ -433,7 +433,8 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .wkn b { color: var(--saffron); font-weight: 500; }
 .rev { flex: 1; min-height: 0; line-height: 1.5; color: var(--soft); font-size: calc(var(--u) * .92); }
 .rev.live { color: var(--teal); }
-.vedit { display: grid; grid-template-columns: 1fr 1.1fr 1.1fr auto; gap: calc(var(--u) * .4); margin-top: calc(var(--u) * .4); }
+.vedit { padding: calc(var(--u) * .5) 0; border-top: var(--x) dashed #2a2216; display: grid; grid-template-columns: 1fr 1.4fr auto; gap: calc(var(--u) * .4); margin-top: calc(var(--u) * .4); }
+.vedit input:nth-child(4) { grid-column: 1 / 2; } .vedit input:nth-child(5) { grid-column: 2 / 4; }
 .vedit input { padding: calc(var(--u)*.35) calc(var(--u)*.5); font-size: calc(var(--u) * .82); min-width: 0; }
 .tab .w.fc { color: var(--teal); } .tab .w.fx { color: var(--saffron); }
 .foot .fc, .rsl.fc { color: var(--teal); }
@@ -631,7 +632,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
         <div class="chips" id="platef"></div>
         <div class="plate well" id="plate"></div>
         <div class="donel" id="donel"></div>
-        <div class="row-end"><button class="btn" id="vchange">CHANGE VENTURES</button></div></div>
+        <div class="row-end"><button class="btn" id="vchange">VENTURES & PEOPLE</button></div></div>
       <div class="tcol">
         <div class="box card focus" id="focusbox"><div class="lbl pix">FOCUS<small id="focusn">one venture at a time</small></div>
           <div class="chips" id="fv"></div>
@@ -1159,7 +1160,7 @@ function renderWork() {
   });
   capV = plateF === 'all' ? '' : plateF;
   if (!capNoted) { $('capnote').className = 'capnote'; $('capnote').textContent = capV ? 'ENTER FILES IT UNDER ' + VN(capV) + ' · SHIFT + ENTER ALSO PUTS IT IN TODAY\'S THREE' : 'ENTER FILES IT · THE BRAIN CHOOSES THE VENTURE · SHIFT + ENTER ALSO PUTS IT IN TODAY\'S THREE'; }
-  const pl = $('plate'), top = pl.scrollTop; pl.replaceChildren();
+  const pl = $('plate'), top = pl.scrollTop; if (!vEditing) pl.replaceChildren();
   const picked = new Set(W7.three.map(x => x.id)), full = W7.three.length >= W7.three_max;
   W7.plate.filter(i => plateF === 'all' || i.venture === plateF).forEach(i => {
     const r = el('div', 'it ' + VC(i.venture) + (picked.has(i.id) ? ' picked' : '')), mid = el('div'), m = el('div', 'm');
@@ -1206,7 +1207,7 @@ function renderWork() {
   const q = W7.week.ventures.find(r => r.id === W7.week.quiet);
   $('wknote').replaceChildren(q ? (() => { const s = el('span'); s.append(el('b', null, q.name), document.createTextNode(' has had the least of you this week.')); return s; })()
     : document.createTextNode('Focus sessions show up here, venture by venture.'));
-  if (vEditing) $('wk').replaceChildren(), $('wknote').replaceChildren(), drawVEdit();
+  if (vEditing) drawVEdit();
   renderReview(); renderMail(); focusEverywhere();
 }
 function renderReview() {
@@ -1270,22 +1271,20 @@ $('fgo').onclick = () => { chimeReady(); if (S && S.work && S.work.focus) work('
 $('revgo').onclick = async () => { const r = await work('review'); if (r) poll(true); };
 $('revopen').onclick = () => { if (W7 && W7.review) { show('ask'); openChat(W7.review.chat); } };
 function drawVEdit() {
-  const wk = $('wk'); wk.style.display = 'block';
-  const rows = W7.ventures.concat([{ id: '', name: '', note: '', words: [] }]);
-  wk.append(el('div', 'wkn', 'Name · a few words about it (the brain reads this) · words that give it away, with commas'));
-  rows.forEach(v => {
+  const pl = $('plate'); pl.replaceChildren();
+  pl.append(el('div', 'wkn', 'Each venture: name, what it is, words that give it away, and the people who matter (names or addresses, with commas). Mail from them is never ignored.'));
+  W7.ventures.concat([{ id: '', name: '', note: '', words: [], people: [] }]).forEach(v => {
     const r = el('div', 'vedit'); r.dataset.id = v.id;
-    const a = el('input', 'field'); a.value = v.name; a.placeholder = 'a new venture';
-    const b = el('input', 'field'); b.value = v.note || ''; b.placeholder = 'what it is';
-    const c = el('input', 'field'); c.value = (v.words || []).join(', '); c.placeholder = 'words';
-    const x = el('button', 'btn warn', '×'); x.onclick = () => r.remove();
-    r.append(a, b, c, x); wk.append(r);
+    const f = (val, ph) => { const i = el('input', 'field'); i.value = val; i.placeholder = ph; return i; };
+    const x = el('button', 'btn warn', '×'); x.title = 'Take this venture away (its things stay, unfiled)'; x.onclick = () => r.remove();
+    r.append(f(v.name, 'a new venture'), f(v.note || '', 'what it is'), x, f((v.words || []).join(', '), 'words that give it away'), f((v.people || []).join(', '), 'people who matter: Nitish, avneer@flo101.in'));
+    pl.append(r);
   });
 }
 $('vchange').onclick = async () => {
   if (!vEditing) { vEditing = true; $('vchange').textContent = 'SAVE'; renderWork(); return; }
-  const items = [...document.querySelectorAll('#wk .vedit')].map(r => { const f = r.querySelectorAll('input'); return { id: r.dataset.id, name: f[0].value, note: f[1].value, words: f[2].value }; });
-  vEditing = false; $('vchange').textContent = 'CHANGE VENTURES'; $('wk').style.display = '';
+  const items = [...document.querySelectorAll('#wk .vedit')].map(r => { const f = r.querySelectorAll('input'); return { id: r.dataset.id, name: f[0].value, note: f[1].value, words: f[2].value, people: f[3].value }; });
+  vEditing = false; $('vchange').textContent = 'VENTURES & PEOPLE';
   await work('ventures', { ventures: items });
 };
 
@@ -1303,7 +1302,7 @@ function renderMail() {
   M.recent.forEach(r => {
     const row = el('div', 'ml'), mid = el('div'), s = el('div', 's');
     const kind = r.state === 'new' ? 'new' : r.state === 'old' ? 'old' : r.kind;
-    s.append(el('b', null, r.who + ' · '), document.createTextNode(r.subject || '(no subject)'));
+    s.append(el('b', null, (r.matters ? '★ ' : '') + r.who + ' · '), document.createTextNode(r.subject || '(no subject)'));
     const acct = r.origin === 'mail' ? (r.account || 'mail') : 'shared from ' + r.origin;
     mid.append(s, el('div', 'd', (r.state === 'new' ? 'The brain has not sorted this yet.' : r.summary)));
     mid.lastChild.prepend(el('span', 'ac', acct.toUpperCase() + ' · '));

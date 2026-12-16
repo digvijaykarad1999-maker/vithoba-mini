@@ -268,6 +268,21 @@ class MailIn(Base):
         self.assertEqual([(i['text'], i['venture']) for i in w.plate()], [('Go through fees.pdf', 'vishanti')])
         self.assertEqual(m.state()['waiting'], 0)
 
+    def test_people_who_matter(self):
+        m, w = self.app.mail, self.app.work
+        vs = w.ventures()
+        for v in vs:
+            if v['id'] == 'dimiverse':
+                v['people'] = 'Nitish, ca@sharma-associates.in'
+        w.set_ventures(vs)
+        self.assertEqual(w.ventures()[3]['people'], ['Nitish', 'ca@sharma-associates.in'])
+        self.box = [{'mid': '<p1>', 'sender': 'R. Sharma <ca@sharma-associates.in>', 'subject': 'GST filing', 'at': time.time(), 'files': [], 'body': 'Reminder.'}]
+        self.o.once = {'kind': 'ignore', 'venture': 'NONE', 'summary': 'A reminder.', 'tasks': [], 'look': []}
+        m.look()
+        r = m.state()['recent'][0]
+        self.assertEqual((r['kind'], r['venture'], r['matters']), ('fyi', 'dimiverse', True), 'never ignored, filed under his venture')
+        self.assertIn('SOMEONE WHO MATTERS', self.o.asked[-1][1]['messages'][1]['content'])
+
     def test_mail_not_allowed_or_closed(self):
         import mail as M
         self.box = M.NotAllowed('execution error: Not authorized to send Apple events to Mail. (-1743)')
