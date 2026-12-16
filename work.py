@@ -67,6 +67,7 @@ class Work:
             if col not in cols:
                 store._w('ALTER TABLE items ADD COLUMN %s %s' % (col, decl))
         self.mail = None                    # the mail reader (mail.py), when there is one
+        self.act = None                     # the docket, suggestions and drafts (act.py), when there is one
         if store.get('ventures') is None:
             store.put('ventures', DEFAULT_VENTURES)
         if store.get('people') is None:
@@ -498,7 +499,7 @@ class Work:
         return self.suggest()
 
     def state(self):
-        return dict(self.brief(), mail=self.mail.state() if self.mail else None, ventures=self.ventures(), three=self.three(), plate=self.plate(), done=self.done_on(self.today()),
+        return dict(self.brief(), mail=self.mail.state() if self.mail else None, act=self.act.state() if self.act else None, ventures=self.ventures(), three=self.three(), plate=self.plate(), done=self.done_on(self.today()),
                     week=self.week(), people=self.people(), suggesting=self.suggesting, said=self.said, review=self.last_review(), lengths=list(LENGTHS),
                     today=self.today(), three_max=THREE)
 

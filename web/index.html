@@ -500,9 +500,10 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .tsub small b { color: var(--saffron); font-weight: 500; }
 .tview { display: none; min-height: 0; gap: calc(var(--u) * .9); }
 .tview.on { display: grid; }
-#tv-now { grid-template-columns: 1.75fr 1fr; }
+#tv-now { grid-template-columns: 1.45fr 1fr; }
 #tv-plate, #tv-mail { grid-template-columns: 1fr; }
 #tv-week { grid-template-columns: 1fr 1.2fr; }
+#tv-docket { grid-template-columns: 1fr; }
 #today #tv-now .slots { height: auto; flex: 1; min-height: 0; margin-top: calc(var(--u) * 1); gap: calc(var(--u) * .9); }
 #today #tv-now .slot { padding: calc(var(--u) * .9) calc(var(--u) * 1.1); }
 #today #tv-now .slot .t { font-size: calc(var(--u) * 1.75); line-height: 1.3; -webkit-line-clamp: 3; }
@@ -526,6 +527,49 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 #tv-week .wk .bar { height: calc(var(--x) * 9); }
 #today #tv-week #wknote { display: block; font-size: calc(var(--u) * 1); }
 #tv-week .rev { margin-top: calc(var(--u) * .8); font-size: calc(var(--u) * 1.1); }
+/* MM-10: tell Vithoba, its suggestions, drafts, the docket */
+.ncol { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.tell { margin-top: calc(var(--u) * .9); padding-top: calc(var(--u) * .8); border-top: var(--x) dashed #2a2216; }
+.tell .capt { margin-top: calc(var(--u) * .5); }
+.sugg { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: calc(var(--u) * .9); padding-top: calc(var(--u) * .8); border-top: var(--x) dashed #2a2216; }
+#tv-now .focus .ftime { font-size: calc(var(--u) * 2.4) !important; margin-top: calc(var(--u) * .3) !important; }
+#tv-now .card { padding-top: calc(var(--R) + var(--u) * .6); padding-bottom: calc(var(--R) + var(--u) * .6); }
+#tv-now .tell .ordans { max-height: calc(var(--u) * 3); margin-top: calc(var(--u) * .35); }
+#tv-now .tell .ordans:empty { display: none; }
+#today #tv-now .slots { margin-top: calc(var(--u) * .6); gap: calc(var(--u) * .6); }
+#today #tv-now .slot { padding: calc(var(--u) * .5) calc(var(--u) * .9); }
+#today #tv-now .slot .t { font-size: calc(var(--u) * 1.45); -webkit-line-clamp: 2; }
+#today #tv-now .slot .no { font-size: calc(var(--u) * 2.8); }
+#tv-now .focus .fgo { margin-top: calc(var(--u) * .3); }
+#tv-now .nowmore { display: none; }
+.tell .capt input { font-size: calc(var(--u) * 1.15) !important; }
+.ordans { color: var(--soft); font-size: calc(var(--u) * 1); line-height: 1.45; margin-top: calc(var(--u) * .5); max-height: calc(var(--u) * 5.5); overflow: auto; white-space: pre-wrap; }
+.ordans.busy { color: var(--teal); }
+.ordans a { color: var(--pophali); cursor: pointer; text-decoration: underline; }
+.ideas { flex: 1; min-height: 0; margin-top: calc(var(--u) * .6); }
+.idea { display: grid; grid-template-columns: 1fr auto; gap: calc(var(--u) * .3) calc(var(--u) * .6); padding: calc(var(--u) * .55) calc(var(--u) * .6); border-bottom: var(--x) dashed #2a2216; align-items: center; }
+.idea .t { font-size: calc(var(--u) * 1.02); color: var(--fg); line-height: 1.32; }
+.idea .w { color: var(--dim); font-size: calc(var(--u) * .78); margin-top: .2em; }
+.idea .w .vt { margin-right: .6em; }
+.idea .bs { display: flex; gap: calc(var(--u) * .3); }
+.idea .bs .btn { padding: calc(var(--u)*.2) calc(var(--u)*.5) !important; font-size: calc(var(--u)*.7) !important; }
+.sugnote { color: var(--pophali); font-size: calc(var(--u) * .9); padding: calc(var(--u) * .55) calc(var(--u) * .6); line-height: 1.4; }
+.drafts { display: flex; flex-wrap: wrap; gap: calc(var(--u) * .5); margin-top: calc(var(--u) * .6); }
+.drafts:empty { display: none; }
+.drafts .chip { font-size: calc(var(--u) * .8) !important; color: var(--saffron); border-color: var(--saffron); }
+textarea.docket { flex: 1; min-height: 0; margin-top: calc(var(--u) * .8); padding: calc(var(--u) * .9); resize: none; color: var(--fg);
+                  font-size: calc(var(--u) * 1.02); line-height: 1.5; }
+.draftbg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 50; align-items: center; justify-content: center; }
+.draftbg.on { display: flex; }
+.draftbox { width: min(70vw, calc(var(--u) * 80)); height: min(80vh, calc(var(--u) * 50)); background: var(--panel); }
+.dgrid { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: calc(var(--u) * .5) calc(var(--u) * .7); align-items: center; margin-top: calc(var(--u) * .8); }
+.dk { font-family: 'Pix'; letter-spacing: .06em; color: var(--dim); font-size: calc(var(--u) * .8); }
+.dgrid input, .dgrid select { font-size: calc(var(--u) * 1); padding: calc(var(--u)*.4) calc(var(--u)*.6); color: var(--fg); min-width: 0; }
+.dgrid select { background: var(--field); border: var(--x) solid var(--line); font-family: inherit; }
+.dbody { flex: 1; min-height: 0; margin-top: calc(var(--u) * .7); padding: calc(var(--u) * .8); resize: none; color: var(--fg); font-size: calc(var(--u) * 1.05); line-height: 1.5; }
+.dnote { color: var(--saffron); font-size: calc(var(--u) * .9); min-height: 1.3em; margin-top: calc(var(--u) * .4); }
+.dbtns { display: flex; gap: calc(var(--u) * .5); justify-content: flex-end; margin-top: calc(var(--u) * .5); }
+#dsend.armed { color: #000; background: var(--saffron); border-color: var(--saffron); }
 /* 4 HOUSE */
 #house { grid-template-columns: 1fr 1.6fr; gap: calc(var(--u) * .9); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u)*.7) calc(var(--u)*1.2); margin-top: calc(var(--u)*1.2); }
@@ -671,18 +715,28 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
         <button class="tsub" data-v="plate"><span class="k">PLATE</span><small id="tsn-plate"></small></button>
         <button class="tsub" data-v="mail"><span class="k">MAIL</span><small id="tsn-mail"></small></button>
         <button class="tsub" data-v="week"><span class="k">WEEK</span><small id="tsn-week">hours · evening review</small></button>
+        <button class="tsub" data-v="docket"><span class="k">DOCKET</span><small id="tsn-docket">what Vithoba knows</small></button>
       </div>
       <div class="tview on" id="tv-now">
+        <div class="ncol">
         <div class="box card"><div class="lbl pix">TODAY · THREE THINGS<small id="tdate"></small></div>
           <div class="slots" id="slots"></div>
-          <div class="trow"><button class="btn big" id="suggest" title="The brain picks the open slots from the plate, minding what is due and who is waiting">SUGGEST THREE</button><div class="said" id="said"></div></div></div>
+          <div class="trow"><button class="btn big" id="suggest" title="The brain picks the open slots from the plate, minding what is due and who is waiting">SUGGEST THREE</button><div class="said" id="said"></div></div>
+          <div class="tell"><div class="lbl pix">TELL VITHOBA<small>a question, a reminder, or a mail to write · drafts wait for your SEND</small></div>
+          <div class="capt"><input id="ordin" autocomplete="off" placeholder="e.g. mail Vinayak to confirm Shankar joins on 5 January"><button class="btn big" id="ordgo">DO IT</button></div>
+          <div class="ordans" id="ordans"></div></div></div>
+        </div>
+        <div class="ncol">
         <div class="box card focus" id="focusbox"><div class="lbl pix">FOCUS<small id="focusn">one venture at a time</small></div>
           <div class="chips" id="fv"></div>
           <div class="ftime" id="ftime">25:00</div>
           <div class="fwhat" id="fwhat"></div>
           <div class="fbar" id="fbar"></div>
           <div class="fgo"><div class="chips" id="flen"></div><button class="btn big" id="fgo">START</button></div>
-          <div class="nowmore" id="nowmore"></div></div>
+          <div class="nowmore" id="nowmore"></div>
+        <div class="sugg"><div class="revh"><div class="lbl pix">VITHOBA SUGGESTS<small id="suggn"></small></div><button class="btn" id="advgo" title="The brain reads the docket, your plate and your mail, and says what you could do next">ASK AGAIN</button></div>
+          <div class="ideas well" id="ideas"></div></div></div>
+        </div>
       </div>
       <div class="tview" id="tv-plate">
         <div class="box card"><div class="lbl pix">CAPTURE · THE PLATE<small id="platen"></small></div>
@@ -695,6 +749,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
       </div>
       <div class="tview" id="tv-mail">
         <div class="box card"><div class="revh"><div class="lbl pix">FROM YOUR MAIL<small id="mailn"></small></div><button class="btn" id="mailgo" title="Look in Mail now">READ NOW</button></div>
+          <div class="drafts" id="draftl"></div>
           <div class="mails well" id="mails"></div></div>
       </div>
       <div class="tview" id="tv-week">
@@ -704,7 +759,18 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
         <div class="box card"><div class="revh"><div class="lbl pix">EVENING REVIEW<small id="revd"></small></div><button class="btn" id="revopen" title="Read it whole, and talk it over">OPEN</button><button class="btn big" id="revgo" title="The brain reads the day and the week and writes it">WRITE IT</button></div>
           <div class="rev well" id="rev"></div></div>
       </div>
+      <div class="tview" id="tv-docket">
+        <div class="box card"><div class="revh"><div class="lbl pix">THE DOCKET<small>what Vithoba knows about your work · the brain reads it before every suggestion, draft and answer</small></div><button class="btn big" id="docsave">SAVE</button></div>
+          <textarea class="docket" id="docket" spellcheck="false" placeholder="Your ventures, the people, what is going on. Write it in plain words."></textarea>
+          <div class="capnote" id="docnote"></div></div>
+      </div>
     </section>
+    <div class="draftbg" id="draftbg"><div class="box card draftbox"><div class="revh"><div class="lbl pix">A DRAFT · NOTHING IS SENT UNTIL YOU SAY<small id="dasked"></small></div></div>
+      <div class="dgrid"><span class="dk">TO</span><input id="dto" autocomplete="off"><span class="dk">CC</span><input id="dcc" autocomplete="off">
+        <span class="dk">FROM</span><select id="dfrom"></select><span class="dk">SUBJECT</span><input id="dsub" autocomplete="off"></div>
+      <textarea class="dbody" id="dbody"></textarea>
+      <div class="dnote" id="dnote"></div>
+      <div class="dbtns"><button class="btn warn" id="ddrop">DISCARD</button><button class="btn" id="dlater">LATER</button><button class="btn" id="dmail" title="Opens it in the Mail app; you send it there">OPEN IN MAIL</button><button class="btn big" id="dsend">SEND</button></div></div></div>
   </div>
   <div class="brail"></div>
   <div class="foot"><span id="foot">VITHOBA ON THE MAC MINI</span><span id="footr">THE BRAIN AND THE DECK IN ONE</span><span id="footk">CONTROL + 1 – 7 TO CHANGE PAGE</span></div>
@@ -1176,7 +1242,8 @@ async function work(what, body) {
   catch (e) { $('capnote').textContent = e.message.toUpperCase(); $('capnote').className = 'capnote'; return null; }
 }
 async function loadWork() { try { W7 = await api('/api/work'); renderWork(); } catch (e) {} }
-setInterval(() => { if (page === 'today' && !vEditing && document.activeElement !== $('capin')) loadWork(); else if (page === 'today' && W7 && (W7.suggesting || W7.plate.some(i => i.filed === 'filing'))) loadWork(); }, 2500);
+const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT') && a.closest('#today, #draftbg'); };
+setInterval(() => { const busy = W7 && (W7.suggesting || W7.plate.some(i => i.filed === 'filing') || (W7.act && (W7.act.advising || W7.act.doing))); if (page === 'today' && !vEditing && (!typing() || busy)) loadWork(); }, 2500);
 function vglyph(id) { return el('i', 'vg ' + VC(id)); }
 function renderWork() {
   if (!W7) return;
@@ -1267,7 +1334,7 @@ function renderWork() {
   $('wknote').replaceChildren(q ? (() => { const s = el('span'); s.append(el('b', null, q.name), document.createTextNode(' has had the least of you this week.')); return s; })()
     : document.createTextNode('Focus sessions show up here, venture by venture.'));
   if (vEditing) drawVEdit();
-  renderReview(); renderMail(); focusEverywhere(); tCounts();
+  renderReview(); renderMail(); focusEverywhere(); tCounts(); renderAct();
 }
 function renderReview() {
   if (!W7) return;
@@ -1380,6 +1447,83 @@ function tCounts() {
   if (need) link('MAIL', need + ' mail' + (need > 1 ? 's' : '') + ' need you', 'mail');
   link('WEEK', 'where the hours went, and the evening review', 'week');
 }
+
+// ---------------------------------------------------------------- MM-10: tell Vithoba, its suggestions, the drafts, the docket
+let actKey = '', openDraft = 0, seenDraft = +(localStorage.getItem('vithoba.seendraft') || 0), docDirty = false;
+function renderAct() {
+  const A = W7 && W7.act; if (!A) return;
+  const o = A.order || {};
+  const key = JSON.stringify([A.advice, A.advising, A.doing, A.said, o, A.drafts.map(d => [d.id, d.state, d.why])]);
+  if (key !== actKey) {
+    actKey = key;
+    const oa = $('ordans'); oa.className = 'ordans' + (A.doing ? ' busy' : '');
+    oa.replaceChildren(document.createTextNode(A.doing ? 'Vithoba is on it: “' + (o.text || '') + '”…' : (o.answer || '')));
+    if (!A.doing && o.draft && A.drafts.some(d => d.id === o.draft)) { const a = el('a', '', ' OPEN THE DRAFT'); a.onclick = () => showDraft(o.draft); oa.append(a); }
+    const box = $('ideas'); box.replaceChildren();
+    const ad = A.advice || { ideas: [] };
+    $('suggn').textContent = A.advising ? 'thinking…' : ad.at ? ago(Date.now() / 1000 + skew - ad.at) : '';
+    if (A.said) box.append(el('div', 'mailwhy', A.said));
+    if (ad.note) box.append(el('div', 'sugnote', ad.note));
+    ad.ideas.forEach(i => {
+      const r = el('div', 'idea ' + VC(i.venture)), tx = el('div'), w = el('div', 'w');
+      w.append(el('span', 'vt', VN(i.venture)), document.createTextNode(i.why));
+      tx.append(el('div', 't', i.text), w);
+      const bs = el('div', 'bs');
+      const p = el('button', 'btn', '+ PLATE'); p.title = 'Put it on the plate'; p.onclick = () => work('take', { n: i.n, how: 'plate' });
+      const d = el('button', 'btn big', i.mail ? 'DRAFT IT' : 'DO IT'); d.title = i.mail ? 'Vithoba writes the mail; you read it before anything is sent' : 'Tell Vithoba to do it';
+      d.onclick = () => work('take', { n: i.n, how: 'do' });
+      bs.append(p, d); r.append(tx, bs); box.append(r);
+    });
+    if (!ad.ideas.length && !A.advising && !A.said) box.append(el('div', 'empty', 'Press ASK AGAIN and Vithoba will read the docket, your plate and your mail, and say what you could do next. It also does this each morning.'));
+    const dl = $('draftl'); dl.replaceChildren();
+    A.drafts.forEach(d => { const c = el('span', 'chip', 'DRAFT · ' + (d.to_addr || 'no address yet') + ' · ' + (d.subject || '').slice(0, 40)); c.onclick = () => showDraft(d.id); dl.append(c); });
+    const fresh = A.drafts.find(d => d.id > seenDraft);
+    if (fresh && !openDraft) showDraft(fresh.id);
+  }
+  $('fv').style.display = W7.focus ? 'none' : '';               // while it runs, the venture is shown in ON:
+  const n = A.drafts.length;
+  $('tsn-mail').append(...(n ? [document.createTextNode(' · '), el('b', '', n + ' draft' + (n > 1 ? 's' : ''))] : []));
+  if (!docDirty && document.activeElement !== $('docket') && $('docket').value !== A.docket) $('docket').value = A.docket;
+}
+function showDraft(id) {
+  const d = W7 && W7.act && W7.act.drafts.find(x => x.id === id); if (!d) return;
+  openDraft = id; seenDraft = Math.max(seenDraft, id); localStorage.setItem('vithoba.seendraft', seenDraft);
+  $('dasked').textContent = d.asked ? '“' + d.asked.slice(0, 90) + '”' : '';
+  $('dto').value = d.to_addr; $('dcc').value = d.cc; $('dsub').value = d.subject; $('dbody').value = d.body;
+  const f = $('dfrom'); f.replaceChildren(); const any = el('option', '', 'the Mail app’s usual account'); any.value = ''; f.append(any);
+  (W7.act.accounts || []).forEach(a => a.addresses.forEach(x => { const o = el('option', '', x + ' · ' + a.name); o.value = x; f.append(o); }));
+  f.value = d.sender || '';
+  $('dnote').textContent = d.why || d.note || '';
+  $('dsend').classList.remove('armed'); $('dsend').textContent = 'SEND';
+  $('draftbg').classList.add('on');
+  if (!(W7.act.accounts || []).length) api('/api/work/accounts', {}).then(j => { W7 = j; const g = $('dfrom'), v = g.value; (j.act.accounts || []).forEach(a => a.addresses.forEach(x => { const o = el('option', '', x + ' · ' + a.name); o.value = x; g.append(o); })); g.value = v; }).catch(() => {});
+}
+const draftFields = () => ({ id: openDraft, to_addr: $('dto').value, cc: $('dcc').value, subject: $('dsub').value, body: $('dbody').value, sender: $('dfrom').value });
+async function saveDraft() { try { W7 = await api('/api/work/draft', draftFields()); return true; } catch (e) { $('dnote').textContent = e.message; return false; } }
+function closeDraft() { openDraft = 0; $('draftbg').classList.remove('on'); actKey = ''; renderWork(); }
+$('dlater').onclick = async () => { await saveDraft(); closeDraft(); };
+$('ddrop').onclick = async () => { await api('/api/work/discard', { id: openDraft }).catch(() => {}); closeDraft(); loadWork(); };
+$('dmail').onclick = async () => { if (!await saveDraft()) return; try { W7 = await api('/api/work/send', { id: openDraft, window: true }); closeDraft(); } catch (e) { $('dnote').textContent = e.message; } };
+let armT = 0;
+$('dsend').onclick = async () => {
+  const b = $('dsend');
+  if (!b.classList.contains('armed')) {                 // the first press only asks; the second, within six seconds, sends
+    if (!/@/.test($('dto').value)) { $('dnote').textContent = 'Put an address in TO first.'; return; }
+    b.classList.add('armed'); b.textContent = 'SEND NOW'; $('dnote').textContent = 'Press SEND NOW to send it to ' + $('dto').value + '.';
+    clearTimeout(armT); armT = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'SEND'; $('dnote').textContent = ''; }, 6000); return;
+  }
+  clearTimeout(armT); b.classList.remove('armed'); b.textContent = 'SENDING…';
+  if (!await saveDraft()) { b.textContent = 'SEND'; return; }
+  try { W7 = await api('/api/work/send', { id: openDraft, really: true }); closeDraft(); $('ordans').textContent = 'Sent.'; }
+  catch (e) { b.textContent = 'SEND'; $('dnote').textContent = e.message; }
+};
+$('draftbg').onclick = e => { if (e.target === $('draftbg')) $('dlater').onclick(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && openDraft) { e.preventDefault(); $('dlater').onclick(); } }, true);
+$('ordgo').onclick = async () => { const t = $('ordin').value.trim(); if (!t) return; const r = await work('order', { text: t }); if (r) $('ordin').value = ''; };
+$('ordin').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('ordgo').onclick(); } });
+$('advgo').onclick = () => work('advise');
+$('docket').addEventListener('input', () => { docDirty = true; $('docnote').textContent = 'NOT SAVED YET'; });
+$('docsave').onclick = async () => { const r = await work('docket', { text: $('docket').value }); if (r) { docDirty = false; $('docnote').className = 'capnote ok'; $('docnote').textContent = 'SAVED · THE BRAIN READS THIS FROM NOW ON'; } };
 
 // ---------------------------------------------------------------- MM-8: the mail, sorted by the brain
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');

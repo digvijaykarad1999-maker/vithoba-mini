@@ -233,6 +233,109 @@ class Today(Base):
             self.assertIn(k, g)
 
 
+class Acting(Base):
+    """MM-10: the docket, suggestions, and doing what he says; mail only ever sent from SEND NOW."""
+    def setUp(self):
+        super().setUp()
+        self.sent = []
+        self.app.act.sender = lambda **k: self.sent.append(k)
+        self.app.act._accounts = lambda: [{'name': 'Google', 'addresses': ['me@gmail.com']}]
+        st = self.app.store
+        st._w("INSERT INTO mail(mid, sender, subject, at, kind, state, account) VALUES('<v1>', 'vinayak kshirsagar <vinayak.k@mitskillsindia.edu.in>', 'Re: Offer', ?, 'task', 'sorted', 'Google')", (time.time() - 3600,))
+        st._w("INSERT INTO mail(mid, sender, subject, at, kind, state) VALUES('<s1>', 'Shop <deals@e.shop.com>', 'Sale', ?, 'ignore', 'sorted')", (time.time(),))
+
+    def test_the_docket_reaches_the_brain_and_a_seed_is_read_once(self):
+        import act as A
+        st = self.app.store
+        self.app.act.set_docket('SDE is the School of Distance Education. Avneer: avneer@flo101.in')
+        self.assertIn('School of Distance Education', self.app.brain.system())
+        self.assertNotIn('School of Distance Education', self.app.brain.system(work=False))
+        st.put('docket', None)
+        (Path(self.tmp.name) / 'data').mkdir(exist_ok=True)
+        (Path(self.tmp.name) / 'data' / 'docket.seed.md').write_text('# DOCKET from Claude')
+        a = A.Act(st, self.app.work, self.app.mail, self.app.brain, self.tmp.name, threaded=False)
+        self.assertEqual(a.docket(), '# DOCKET from Claude')
+        a.set_docket('his own edit')
+        A.Act(st, self.app.work, self.app.mail, self.app.brain, self.tmp.name, threaded=False)
+        self.assertEqual(st.get('docket'), 'his own edit', 'never written over once he has one')
+        self.assertIn('mitindia.com', self.app.mail.circle())
+
+    def test_a_mail_is_a_draft_until_send_now(self):
+        a = self.app.act
+        self.o.once = lambda body: {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'SDE', 'to_name': 'Vinayak Kshirsagar',
+                                    'to': 'vinayak@madeup.com', 'cc': ['someone@nowhere.org'], 'subject': 'Shankar joining',
+                                    'body': 'Dear Vinayak, ... Digvijay'}
+        a.order('mail Vinayak to confirm Shankar joins on 5 January')
+        asked = self.o.asked[-1][1]['messages'][1]['content']
+        self.assertIn('vinayak.k@mitskillsindia.edu.in', asked); self.assertNotIn('deals@e.shop.com', asked, 'machine mail is not offered as a person')
+        o = a.state()['order']
+        self.assertEqual(o['kind'], 'mail'); self.assertIn('Nothing is sent', o['answer'])
+        d = a.draft(o['draft'])
+        self.assertEqual(d['to_addr'], 'vinayak.k@mitskillsindia.edu.in', 'a made-up address is replaced by the one he has mail from')
+        self.assertEqual(d['cc'], '', 'an unknown cc is dropped'); self.assertEqual(d['sender'], 'me@gmail.com')
+        self.assertEqual(self.sent, [])
+        code, _ = self.app.route('POST', '/api/work/send', {}, {'id': d['id']})
+        self.assertEqual(code, 403); self.assertEqual(self.sent, [], 'SEND alone sends nothing')
+        self.app.route('POST', '/api/work/draft', {}, {'id': d['id'], 'subject': 'Shankar · joining date'})
+        code, st = self.app.route('POST', '/api/work/send', {}, {'id': d['id'], 'really': True})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.sent, [{'to': ['vinayak.k@mitskillsindia.edu.in'], 'cc': [], 'subject': 'Shankar · joining date',
+                                      'body': 'Dear Vinayak, ... Digvijay', 'sender': 'me@gmail.com', 'send': True}])
+        self.assertEqual(a.draft(d['id'])['state'], 'sent')
+        self.assertEqual(self.app.route('POST', '/api/work/send', {}, {'id': d['id'], 'really': True})[0], 400, 'never twice')
+
+    def test_unknown_people_open_in_mail_and_discard(self):
+        a = self.app.act
+        self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Ramesh', 'to': 'ramesh@x.com', 'cc': [],
+                       'subject': 'Hello', 'body': 'Hi'}
+        a.order('write to Ramesh')
+        d = a.draft(a.state()['order']['draft'])
+        self.assertEqual(d['to_addr'], ''); self.assertIn('type it in TO', d['note'])
+        self.assertEqual(self.app.route('POST', '/api/work/send', {}, {'id': d['id'], 'really': True})[0], 400)
+        self.app.route('POST', '/api/work/send', {}, {'id': d['id'], 'window': True})
+        self.assertFalse(self.sent[-1]['send'], 'OPEN IN MAIL only shows it there')
+        self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Vinayak', 'to': '', 'cc': [], 'subject': 'x', 'body': 'y'}
+        a.order('mail vinayak')
+        d2 = a.state()['order']['draft']
+        self.assertEqual(a.draft(d2)['to_addr'], 'vinayak.k@mitskillsindia.edu.in', 'a first name alone, when only one fits')
+        self.app.route('POST', '/api/work/discard', {}, {'id': d2})
+        self.assertEqual([x['id'] for x in a.drafts()], [])
+
+    def test_tasks_answers_and_suggestions(self):
+        a, w = self.app.act, self.app.work
+        self.o.once = {'kind': 'task', 'answer': '', 'task': 'Call Avneer about the cap table', 'venture': 'flo101', 'to_name': '', 'to': '', 'cc': [], 'subject': '', 'body': ''}
+        a.order('remind me to call avneer about the cap table')
+        self.assertEqual(w.plate()[0]['text'], 'Call Avneer about the cap table'); self.assertEqual(w.plate()[0]['venture'], 'flo101')
+        self.o.once = {'kind': 'answer', 'answer': 'Two things are due this week.', 'task': '', 'venture': 'NONE', 'to_name': '', 'to': '', 'cc': [], 'subject': '', 'body': ''}
+        a.order("what's due this week?")
+        self.assertEqual(a.state()['order']['answer'], 'Two things are due this week.')
+        self.o.once = {'ideas': [{'text': 'Reply to Vinayak about the joining date', 'why': 'he is waiting', 'venture': 'SDE', 'mail': True},
+                                 {'text': 'Book an hour on the Dimiverse deck', 'why': 'quiet all week', 'venture': 'Dimiverse', 'mail': False},
+                                 {'text': '', 'why': '', 'venture': 'NONE', 'mail': False}], 'note': 'Vinayak first.'}
+        self.app.route('POST', '/api/work/advise', {}, {})
+        ad = a.advice()
+        self.assertEqual([i['n'] for i in ad['ideas']], [1, 2]); self.assertEqual(ad['note'], 'Vinayak first.')
+        self.assertIn('HIS PLATE', self.o.asked[-1][1]['messages'][1]['content'])
+        self.app.route('POST', '/api/work/take', {}, {'n': 2, 'how': 'plate'})
+        self.assertIn('Book an hour on the Dimiverse deck', [i['text'] for i in w.plate()])
+        self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'SDE', 'to_name': 'Vinayak', 'to': '', 'cc': [], 'subject': 'Joining', 'body': 'Dear Vinayak'}
+        self.app.route('POST', '/api/work/take', {}, {'n': 1, 'how': 'do'})
+        self.assertEqual(len(a.drafts()), 1); self.assertEqual(a.advice()['ideas'], [])
+        self.assertEqual(self.sent, [])
+        code, st = self.app.route('GET', '/api/work', {}, None)
+        self.assertIn('act', st); self.assertEqual(len(st['act']['drafts']), 1)
+
+    def test_the_mail_of_past_months(self):
+        a = self.app.act
+        now = time.time()
+        found = [{'mid': '<h1>', 'sender': 'Nitish <n@dimiverse.com>', 'subject': 'Q4 plan', 'at': now - 40 * 86400, 'account': 'Google', 'body': 'Plan attached', 'files': ['q4.pdf']},
+                 {'mid': '<h2>', 'sender': 'Shop <x@e.shop.com>', 'subject': 'Sale', 'at': now - 30 * 86400, 'account': 'Google', 'body': ''}]
+        self.assertEqual(a.history(90, reader=lambda: found, say=lambda *x: None), 2)
+        self.assertEqual(a.history(90, reader=lambda: found, say=lambda *x: None), 0, 'never twice')
+        self.assertEqual(self.app.work.plate(), [], 'history goes on no plate')
+        self.assertIn('n@dimiverse.com', a.known())
+
+
 class MailIn(Base):
     def setUp(self):
         super().setUp()

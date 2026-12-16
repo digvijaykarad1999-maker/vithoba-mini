@@ -39,6 +39,7 @@ import xml.etree.ElementTree as ET
 import river as RIVER
 import work as WORK
 import mail as MAIL
+import act as ACT
 import re
 import sqlite3
 import socket
@@ -53,7 +54,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-9'
+BUILD = 'MM-10'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -859,6 +860,7 @@ class App:
         self.river = RIVER.River()
         self.work = WORK.Work(self.store, self.brain, threaded=threaded)
         self.mail = MAIL.Mail(self.store, self.work, self.brain, self.home, threaded=threaded)
+        self.act = ACT.Act(self.store, self.work, self.mail, self.brain, self.home, threaded=threaded)
         self.started = now()
 
     def state(self):
@@ -986,6 +988,28 @@ class App:
                 self.store.put('mail_on', bool(body.get('on')))
             elif what == 'autothree':
                 self.store.put('auto_three', bool(body.get('on')))
+            elif what == 'advise':                                 # MM-10: what Vithoba suggests
+                self.act.advise()
+            elif what == 'take':
+                self.act.take(_int(body.get('n')), 'do' if body.get('how') == 'do' else 'plate')
+            elif what == 'order':                                  # MM-10: he tells Vithoba to do something
+                self.act.order(body.get('text', ''))
+            elif what == 'draft':
+                kw = {k: body[k] for k in ('to_addr', 'cc', 'subject', 'body', 'sender') if k in body}
+                self.act.edit(_int(body.get('id')), **kw)
+            elif what == 'send':                                   # only from SEND NOW on his screen
+                try:
+                    self.act.send(_int(body.get('id')), really=body.get('really') is True, window=bool(body.get('window')))
+                except PermissionError as e:
+                    return 403, {'error': str(e)}
+                except MAIL.NotAllowed:
+                    return 409, {'error': 'macOS has not let Vithoba use Mail for this yet: allow it when asked, then try again'}
+            elif what == 'discard':
+                self.act.discard(_int(body.get('id')))
+            elif what == 'docket':
+                self.act.set_docket(body.get('text', ''))
+            elif what == 'accounts':
+                self.act.accounts(fresh=True)
             elif what == 'review':
                 j = w.review()
                 return 200, dict(w.state(), job=j.id, chat=j.chat)
@@ -1218,8 +1242,28 @@ def cmd_mail():
     return 0
 
 
+def cmd_history(days):
+    """Read the last months of every inbox into Vithoba's archive, for the docket (nothing goes on the plate)."""
+    say('VITHOBA %s · MAIL HISTORY (reads the last %d days of your inboxes into the archive; takes a while)' % (BUILD, days))
+    t = time.time()
+    try:
+        app = App(HOME, threaded=False)
+        n = app.act.history(days, say=say)
+    except MAIL.NotAllowed as e:
+        say('  NOT ALLOWED: macOS has not let this Terminal control Mail. Click OK/Allow if asked, then try again.')
+        say('  (' + str(e)[:200] + ')'); return 1
+    except MAIL.NotRunning:
+        say('  MAIL IS CLOSED: open the Mail app, then try again.'); return 1
+    except Exception as e:
+        say('  TROUBLE: ' + str(e)[:400]); return 1
+    say('  Done in %.0f minutes: %d new message(s) kept on this Mac.' % ((time.time() - t) / 60, n))
+    return 0
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else 'run'
+    if cmd == 'history':
+        return cmd_history(int(argv[2]) if len(argv) > 2 and argv[2].isdigit() else 90)
     if cmd == 'run':
         return cmd_run()
     if cmd == 'check':

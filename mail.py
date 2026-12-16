@@ -63,6 +63,8 @@ def domain(sender):
 
 HEADS = '''on run argv
   set secsBack to (item 1 of argv) as integer
+  set maxCount to 60
+  if (count of argv) > 1 then set maxCount to (item 2 of argv) as integer
   set sinceDate to (current date) - secsBack
   set RS to (ASCII character 30)
   set US to (ASCII character 31)
@@ -85,7 +87,7 @@ HEADS = '''on run argv
         try
           set n to count of messages of mb
           if n > 0 then
-            set k to 60
+            set k to maxCount
             if n < k then set k to n
             if (date received of message 1 of mb) is greater than or equal to (date received of message n of mb) then
               set a to 1
@@ -207,17 +209,17 @@ def _osascript(home, name, text, args, timeout):
     return r.stdout
 
 
-def read_mail_app(since, home, known=None, bodies=True):
+def read_mail_app(since, home, known=None, bodies=True, most=60, keep=None):
     """Ask the Mail app for each inbox's newest messages since a time (headers in one go per account, then the text of
-    only the new ones). Raises NotAllowed / NotRunning."""
+    only the new ones). Raises NotAllowed / NotRunning. keep(m) can narrow which ones get their text read."""
     back = max(60, int(time.time() - since))
-    out = _osascript(home, 'mail_heads.applescript', HEADS, [back], 300)
+    out = _osascript(home, 'mail_heads.applescript', HEADS, [back, int(most)], 900)
     if out.strip() == 'NOT RUNNING':
         raise NotRunning()
     found = parse(out, time.time() - back)
     new = [m for m in found if not (known and known(m['mid']))]
     if bodies:
-        want = sorted(new, key=lambda m: -m['at'])[:MOST]
+        want = sorted((m for m in new if keep is None or keep(m)), key=lambda m: -m['at'])[:MOST if keep is None else 400]
         for i in range(0, len(want), 10):
             batch = want[i:i + 10]
             args = [US.join([m['account'], str(m['index']), m['mid']]) for m in batch]
@@ -510,6 +512,8 @@ class Mail:
                     self.look()
                     self.retry()
                 self.w.auto_three()
+                if getattr(self.w, 'act', None):
+                    self.w.act.auto_advise()
             except Exception:
                 logging.exception('the mail loop')
             time.sleep(EVERY)

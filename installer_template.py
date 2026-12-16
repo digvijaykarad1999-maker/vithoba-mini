@@ -180,13 +180,16 @@ def install():
                 shutil.rmtree(PREVIOUS)
             APP_DIR.rename(PREVIOUS)
         APP_DIR.mkdir(parents=True)
-        for name in ('vithoba_mini.py', 'river.py', 'work.py', 'mail.py', 'test_vithoba_mini.py', 'web', 'buffer', 'BUILD'):
+        for name in ('vithoba_mini.py', 'river.py', 'work.py', 'mail.py', 'act.py', 'test_vithoba_mini.py', 'web', 'buffer', 'BUILD'):
             src = stage / name
             if src.is_dir():
                 shutil.copytree(str(src), str(APP_DIR / name))
             elif src.exists():
                 shutil.copy2(str(src), str(APP_DIR / name))
         (HOME / 'data').mkdir(parents=True, exist_ok=True)
+        seed = stage / 'docket.seed.md'                     # the docket Claude wrote: read once, only if there is none yet
+        if seed.exists() and not (HOME / 'data' / 'docket.seed.md').exists():
+            shutil.copy2(str(seed), str(HOME / 'data' / 'docket.seed.md'))
         if built:
             DECK.parent.mkdir(parents=True, exist_ok=True)
             if DECK.exists():
