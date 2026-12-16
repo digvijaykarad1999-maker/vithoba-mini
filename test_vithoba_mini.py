@@ -255,9 +255,13 @@ class Acting(Base):
         (Path(self.tmp.name) / 'data' / 'docket.seed.md').write_text('# DOCKET from Claude')
         a = A.Act(st, self.app.work, self.app.mail, self.app.brain, self.tmp.name, threaded=False)
         self.assertEqual(a.docket(), '# DOCKET from Claude')
-        a.set_docket('his own edit')
+        (Path(self.tmp.name) / 'data' / 'docket.seed.md').write_text('# DOCKET, Claude adds Slack')
         A.Act(st, self.app.work, self.app.mail, self.app.brain, self.tmp.name, threaded=False)
-        self.assertEqual(st.get('docket'), 'his own edit', 'never written over once he has one')
+        self.assertEqual(st.get('docket'), '# DOCKET, Claude adds Slack', 'a newer docket from Claude replaces an unchanged one')
+        a.set_docket('his own edit')
+        (Path(self.tmp.name) / 'data' / 'docket.seed.md').write_text('# DOCKET, third')
+        A.Act(st, self.app.work, self.app.mail, self.app.brain, self.tmp.name, threaded=False)
+        self.assertEqual(st.get('docket'), 'his own edit', 'never written over once he has edited it')
         self.assertIn('mitindia.com', self.app.mail.circle())
 
     def test_a_mail_is_a_draft_until_send_now(self):

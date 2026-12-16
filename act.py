@@ -14,6 +14,7 @@ Standard library only, Python 3.9.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -23,9 +24,11 @@ from pathlib import Path
 
 import mail as MAIL
 
-DOCKET_MAX = 9000                    # characters of the docket told to the brain
+DOCKET_MAX = 14000                   # characters of the docket told to the brain
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 KINDS = ('mail', 'task', 'answer')
+CIRCLE = ['mitindia.com', 'mitacsc.ac.in', 'mitpune.com', 'mitaoe.ac.in', 'mitu.edu.in', 'mitgurukul.com', 'mitid.edu.in',
+          'mitsde.com', 'avantika.edu.in', 'paashh.com', 'dimiverse.com']
 
 SEND = '''on splitText(t)
   set AppleScript's text item delimiters to ","
@@ -116,20 +119,39 @@ class Act:
                 CREATE TABLE IF NOT EXISTS archive (id INTEGER PRIMARY KEY, mid TEXT UNIQUE, account TEXT DEFAULT '',
                     sender TEXT DEFAULT '', subject TEXT DEFAULT '', at REAL, body TEXT DEFAULT '', files TEXT DEFAULT '[]');
             ''')
-        if store.get('docket') is None:                       # first time: the docket Claude wrote, if the installer left one
-            seed = self.home / 'data' / 'docket.seed.md'
-            if seed.exists():
-                try:
-                    store.put('docket', seed.read_text(encoding='utf-8')[:60000])
-                except Exception as e:
-                    logging.warning('docket seed: %s', e)
-        if not store.get('mm10_circle') and mail is not None:  # his group's addresses, seen in his mail on 16 Dec
-            mail.set_circle(mail.circle() + ['mitindia.com', 'mitacsc.ac.in', 'mitpune.com', 'mitaoe.ac.in', 'mitu.edu.in', 'mitgurukul.com'])
-            store.put('mm10_circle', True)
+        self._seed()
+        if mail is not None:                                   # his group's addresses, seen in his mail and Slack (16 Dec)
+            have = mail.circle()
+            add = [d for d in CIRCLE if d not in have and d not in (store.get('circle_offered') or [])]
+            if add:
+                mail.set_circle(have + add)
+                store.put('circle_offered', (store.get('circle_offered') or []) + add)   # what he takes off stays off
         work.act = self
         brain.hooks.append(self.context)
 
     # ------------------------------------------------------------ the docket
+    def _seed(self):
+        """The docket Claude wrote, left by the installer: taken in when there is none yet, or when he has not
+        changed the last one Claude wrote. His own edits are never written over."""
+        seed = self.home / 'data' / 'docket.seed.md'
+        if not seed.exists():
+            return
+        try:
+            text = seed.read_text(encoding='utf-8')[:60000]
+        except Exception as e:
+            logging.warning('docket seed: %s', e)
+            return
+        h = hashlib.sha1(text.encode()).hexdigest()
+        cur = self.s.get('docket')
+        last = self.s.get('docket_seed')
+        if h == last:
+            return
+        if cur is None or (last and hashlib.sha1(cur.encode()).hexdigest() == last):
+            self.s.put('docket', text)
+            self.s.put('docket_seed', h)
+        else:
+            self.s.put('docket_newer', True)                  # he has his own edits: Claude's newer notes wait in the seed file
+
     def docket(self):
         return self.s.get('docket') or ''
 
