@@ -1,6 +1,6 @@
 import base64, gzip, json, sys
 from pathlib import Path
-BUILD = 'MM-11.1'; SLUG = 'mm11_1'   # change both for each new build
+BUILD = 'MM-11.2'; SLUG = 'mm11_2'   # change both for each new build
 root = Path(__file__).parent
 files = {}
 for rel in ['vithoba_mini.py', 'river.py', 'work.py', 'mail.py', 'act.py', 'slack.py', 'test_vithoba_mini.py', 'deck/main.swift'] + \

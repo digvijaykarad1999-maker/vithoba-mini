@@ -55,7 +55,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-11.1'
+BUILD = 'MM-11.2'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))

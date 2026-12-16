@@ -1472,15 +1472,23 @@ function ordTick() {                       // MM-10.4: how long it has been work
   t.textContent = ' · ' + (A.stage || 'working') + ' · ' + secs + ' s' + (M.busy && M.sorting ? ' (the brain is also sorting mail)' : '') + (secs > 60 ? ' · it can take up to 2½ minutes' : '');
 }
 setInterval(ordTick, 1000);
+let slackErr = '', slackErrT = 0;
 function renderSlack() {                   // MM-11: Slack, read only
   const L = W7 && W7.act && W7.act.slack; if (!L) return;
   const n = $('slackn');
+  if (slackErr && Date.now() < slackErrT) { n.className = 'bad'; n.textContent = slackErr; return; }
   n.className = L.why ? 'bad' : '';
   n.textContent = L.why ? L.why : !L.on ? 'read only · Vithoba never posts · not connected yet'
     : 'read only · ' + (L.team ? L.team + ' · ' : '') + (L.busy ? 'reading now…' : L.last ? L.count + (L.count === 1 ? ' message' : ' messages') + ' · looked ' + ago(Date.now() / 1000 + skew - L.last) : 'connected, first look soon');
   $('slackkey').placeholder = L.on ? 'connected (' + L.key + ') · paste a new key to replace it' : 'paste your Slack key here (it starts with xoxp-)';
 }
-$('slackgo').onclick = async () => { const k = $('slackkey').value.trim(); if (!k) return; const r = await work('slackkey', { key: k }); if (r) $('slackkey').value = ''; };
+$('slackgo').onclick = async () => {               // MM-11.2: what went wrong is said right here, not on another tab
+  const k = $('slackkey').value.trim(), n = $('slackn');
+  if (!k) { n.className = 'bad'; n.textContent = 'The box is empty: paste the key (Command + V) first.'; return; }
+  n.className = ''; n.textContent = 'checking the key with Slack…';
+  try { W7 = await api('/api/work/slackkey', { key: k }); $('slackkey').value = ''; renderWork(); }
+  catch (e) { slackErr = e.message; slackErrT = Date.now() + 30000; renderSlack(); }
+};
 $('slackkey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('slackgo').onclick(); } });
 function renderAct() {
   renderSlack();

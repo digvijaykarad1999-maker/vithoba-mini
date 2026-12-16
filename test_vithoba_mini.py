@@ -347,7 +347,10 @@ class Acting(Base):
         sl.fetch, sl.gap = fake, 0
         with self.assertRaises(ValueError):
             sl.set_token('my password')
-        sl.set_token('xoxp-123-abc')
+        with self.assertRaises(ValueError):
+            sl.set_token('AbCdEfGh1234567890XyZ')            # the verification token, not the user key
+        sl.set_token(' "xoxp-123-abc"\n')
+        self.assertEqual(sl.token(), 'xoxp-123-abc')
         self.assertEqual(sl.state()['count'], 2); self.assertEqual(sl.state()['team'], 'MIT')
         self.assertTrue(set(calls) <= {'auth.test', 'users.list', 'users.conversations', 'conversations.history'})
         import slack as SL

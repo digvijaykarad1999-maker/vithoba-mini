@@ -75,9 +75,9 @@ class Slack:
         return self.s.get('slack_token') or ''
 
     def set_token(self, tok):
-        tok = (tok or '').strip()
-        if tok and not re.match(r'^xox[pb]-[A-Za-z0-9-]+$', tok):
-            raise ValueError('That does not look like a Slack key: it starts with xoxp-')
+        tok = re.sub(r'\s+', '', str(tok or '')).strip('"\'')
+        if tok and not re.match(r'^xox[a-z]?[A-Za-z0-9.]*-[A-Za-z0-9-]+$', tok):
+            raise ValueError('Wrong key: copy the User OAuth Token (xoxp-…) from OAuth & Permissions')
         self.s.put('slack_token', tok)
         self.s.put('slack_me', None)
         self.why = ''
