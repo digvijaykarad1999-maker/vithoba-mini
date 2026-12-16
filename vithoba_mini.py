@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-8.1'
+BUILD = 'MM-8.2'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -1193,7 +1193,7 @@ def cmd_mail():
     say('VITHOBA %s · MAIL CHECK (reads the last day of your inboxes; changes nothing)' % BUILD)
     t = time.time()
     try:
-        found = MAIL.read_mail_app(t - 86400, HOME)
+        found = MAIL.read_mail_app(t - 86400, HOME, bodies=False)
     except MAIL.NotAllowed as e:
         say('  NOT ALLOWED: macOS has not let this Terminal control Mail. Click OK/Allow if asked, then try again.')
         say('  (' + str(e)[:200] + ')'); return 1

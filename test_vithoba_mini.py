@@ -307,12 +307,15 @@ class MailIn(Base):
 
     def test_what_the_script_prints(self):
         import mail as M
-        out = M.US.join(['<id1>', 'Nitish <n@d.in>', 'Deck', '120', 'Work', 'a.pdf|b.key|', 'Hi,\nsee attached']) + M.RS + 'junk' + M.RS
+        out = M.US.join(['<id1>', 'Nitish <n@d.in>', 'Deck', '120', 'Work', '7']) + M.RS + 'junk' + M.RS
         got = M.parse(out, 1000.0)
         self.assertEqual(len(got), 1)
-        self.assertEqual((got[0]['at'], got[0]['files'], got[0]['body']), (1120.0, ['a.pdf', 'b.key'], 'Hi,\nsee attached'))
-        self.assertIn('messages of mb whose date received > sinceDate', M.SCRIPT)
-        self.assertIn('every account whose enabled is true', M.SCRIPT)
+        self.assertEqual((got[0]['at'], got[0]['account'], got[0]['index']), (1120.0, 'Work', 7))
+        b = M.parse_bodies(M.US.join(['<id1>', 'a.pdf|b.key|', 'Hi,\nsee attached']) + M.RS)
+        self.assertEqual(b['<id1>'], {'files': ['a.pdf', 'b.key'], 'body': 'Hi,\nsee attached'})
+        self.assertIn('every account whose enabled is true', M.HEADS)
+        self.assertIn('message id of messages a thru b of mb', M.HEADS, 'headers in one go, not one message at a time')
+        self.assertNotIn('content', M.HEADS)
 
     def test_shared_from_the_phone(self):
         self.o.once = {'kind': 'task', 'venture': 'Dimiverse', 'summary': 'PA: investor call moved.', 'tasks': ['Confirm the investor call for 4 pm Thursday'], 'look': []}

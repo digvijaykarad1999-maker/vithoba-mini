@@ -26,7 +26,7 @@ MOST = 30                      # at most this many new messages sorted in one go
 KINDS = ('task', 'read', 'fyi', 'ignore')
 RS, US = '\x1e', '\x1f'
 
-SCRIPT = '''on run argv
+HEADS = '''on run argv
   set secsBack to (item 1 of argv) as integer
   set sinceDate to (current date) - secsBack
   set RS to (ASCII character 30)
@@ -47,37 +47,77 @@ SCRIPT = '''on run argv
         end try
       end repeat
       if mb is not missing value then
-        set msgs to (messages of mb whose date received > sinceDate)
-        set i to 0
-        repeat with m in msgs
-          set i to i + 1
-          try
-            set mid to message id of m
-            set s to sender of m
-            set subj to subject of m
-            set secs to ((date received of m) - sinceDate) as integer
-            set c to ""
-            if i is less than or equal to 40 then
-              try
-                set c to content of m
-                if length of c > 4000 then set c to text 1 thru 4000 of c
-              end try
+        try
+          set n to count of messages of mb
+          if n > 0 then
+            set k to 60
+            if n < k then set k to n
+            if (date received of message 1 of mb) is greater than or equal to (date received of message n of mb) then
+              set a to 1
+              set b to k
+            else
+              set a to n - k + 1
+              set b to n
             end if
-            set att to ""
-            try
-              repeat with a in (mail attachments of m)
-                set att to att & (name of a) & "|"
-              end repeat
-            end try
-            set out to out & mid & US & s & US & subj & US & secs & US & acctName & US & att & US & c & RS
-          end try
-        end repeat
+            set ids to message id of messages a thru b of mb
+            set snd to sender of messages a thru b of mb
+            set sbj to subject of messages a thru b of mb
+            set dts to date received of messages a thru b of mb
+            repeat with j from 1 to (count of ids)
+              set d to item j of dts
+              if d > sinceDate then
+                set out to out & (item j of ids) & US & (item j of snd) & US & (item j of sbj) & US & ((d - sinceDate) as integer) & US & acctName & US & ((a + j - 1) as text) & RS
+              end if
+            end repeat
+          end if
+        end try
       end if
     end repeat
   end tell
   return out
 end run
 '''
+
+BODIES = '''on run argv
+  set RS to (ASCII character 30)
+  set US to (ASCII character 31)
+  set out to ""
+  tell application "Mail"
+    repeat with x in argv
+      try
+        set AppleScript's text item delimiters to US
+        set parts to text items of (x as text)
+        set AppleScript's text item delimiters to ""
+        set acct to account (item 1 of parts)
+        set mb to missing value
+        repeat with nm in {"INBOX", "Inbox"}
+          try
+            set mb to mailbox (nm as text) of acct
+            exit repeat
+          end try
+        end repeat
+        set m to message ((item 2 of parts) as integer) of mb
+        if (message id of m) is (item 3 of parts) then
+          set c to ""
+          try
+            set c to content of m
+            if length of c > 4000 then set c to text 1 thru 4000 of c
+          end try
+          set att to ""
+          try
+            repeat with t in (mail attachments of m)
+              set att to att & (name of t) & "|"
+            end repeat
+          end try
+          set out to out & (item 3 of parts) & US & att & US & c & RS
+        end if
+      end try
+    end repeat
+  end tell
+  return out
+end run
+'''
+SCRIPT = HEADS + BODIES                # (both, for the tests to look at)
 
 
 class NotAllowed(Exception):
@@ -89,37 +129,73 @@ class NotRunning(Exception):
 
 
 def parse(out, since):
-    """What the script printed -> [{mid, sender, subject, at, account, files, body}]."""
+    """What the heads script printed -> [{mid, sender, subject, at, account, index}]."""
     found = []
     for rec in out.split(RS):
         f = rec.split(US)
-        if len(f) < 7 or not f[0].strip():
+        if len(f) < 6 or not f[0].strip():
             continue
         try:
             at = since + int(f[3].strip())
         except ValueError:
             at = since
+        try:
+            idx = int(f[5].strip())
+        except ValueError:
+            idx = 0
         found.append({'mid': f[0].strip(), 'sender': f[1].strip(), 'subject': f[2].strip(), 'at': at, 'account': f[4].strip(),
-                      'files': [x for x in f[5].split('|') if x.strip()], 'body': US.join(f[6:]).strip()})
+                      'index': idx, 'files': [], 'body': ''})
     return found
 
 
-def read_mail_app(since, home):
-    """Ask the Mail app for the inbox since a time. Raises NotAllowed / NotRunning."""
-    script = Path(home) / 'cache' / 'mail.applescript'
+def parse_bodies(out):
+    got = {}
+    for rec in out.split(RS):
+        f = rec.split(US)
+        if len(f) < 3 or not f[0].strip():
+            continue
+        got[f[0].strip()] = {'files': [x for x in f[1].split('|') if x.strip()], 'body': US.join(f[2:]).strip()}
+    return got
+
+
+def _osascript(home, name, text, args, timeout):
+    script = Path(home) / 'cache' / name
     script.parent.mkdir(parents=True, exist_ok=True)
-    if not script.exists() or script.read_text() != SCRIPT:
-        script.write_text(SCRIPT)
-    back = max(60, int(time.time() - since))
-    r = subprocess.run(['osascript', str(script), str(back)], capture_output=True, text=True, timeout=900)
+    if not script.exists() or script.read_text() != text:
+        script.write_text(text)
+    r = subprocess.run(['osascript', str(script)] + [str(a) for a in args], capture_output=True, text=True, timeout=timeout)
     if r.returncode != 0:
         err = (r.stderr or '').strip()
         if '-1743' in err or 'Not authorized' in err or 'not allowed' in err.lower():
             raise NotAllowed(err)
         raise RuntimeError(err[:300] or 'osascript failed')
-    if r.stdout.strip() == 'NOT RUNNING':
+    return r.stdout
+
+
+def read_mail_app(since, home, known=None, bodies=True):
+    """Ask the Mail app for each inbox's newest messages since a time (headers in one go per account, then the text of
+    only the new ones). Raises NotAllowed / NotRunning."""
+    back = max(60, int(time.time() - since))
+    out = _osascript(home, 'mail_heads.applescript', HEADS, [back], 300)
+    if out.strip() == 'NOT RUNNING':
         raise NotRunning()
-    return parse(r.stdout, time.time() - back)
+    found = parse(out, time.time() - back)
+    new = [m for m in found if not (known and known(m['mid']))]
+    if bodies:
+        want = sorted(new, key=lambda m: -m['at'])[:MOST]
+        for i in range(0, len(want), 10):
+            batch = want[i:i + 10]
+            args = [US.join([m['account'], str(m['index']), m['mid']]) for m in batch]
+            try:
+                got = parse_bodies(_osascript(home, 'mail_bodies.applescript', BODIES, args, 300))
+            except NotAllowed:
+                raise
+            except Exception as e:
+                logging.warning('mail text: %s', e)
+                got = {}
+            for m in batch:
+                m.update(got.get(m['mid'], {}))
+    return new
 
 
 def _sender_name(s):
@@ -130,7 +206,7 @@ def _sender_name(s):
 class Mail:
     def __init__(self, store, work, brain, home, threaded=True, reader=None, clock=time.time):
         self.s, self.w, self.b, self.home, self.clock = store, work, brain, Path(home), clock
-        self.reader = reader or (lambda since: read_mail_app(since, self.home))
+        self.reader = reader or (lambda since: read_mail_app(since, self.home, known=self._known))
         self.lock = threading.Lock()
         self.status, self.why = 'waiting', ''
         self.last = 0.0
@@ -146,6 +222,9 @@ class Mail:
         work.mail = self
         if threaded:
             threading.Thread(target=self._loop, daemon=True).start()
+
+    def _known(self, mid):
+        return bool(self.s._q('SELECT id FROM mail WHERE mid=?', (mid,), one=True))
 
     def on(self):
         return bool(self.s.get('mail_on', True))
