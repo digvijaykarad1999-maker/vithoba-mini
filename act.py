@@ -24,7 +24,7 @@ from pathlib import Path
 
 import mail as MAIL
 
-DOCKET_MAX = 14000                   # characters of the docket told to the brain
+DOCKET_MAX = 20000                   # characters of the docket told to the brain
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 KINDS = ('mail', 'task', 'answer')
 CIRCLE = ['mitindia.com', 'mitacsc.ac.in', 'mitpune.com', 'mitaoe.ac.in', 'mitu.edu.in', 'mitgurukul.com', 'mitid.edu.in',

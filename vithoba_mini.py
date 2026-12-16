@@ -54,14 +54,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-10.1'
+BUILD = 'MM-10.2'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
 OLLAMA = os.environ.get('VITHOBA_OLLAMA', 'http://127.0.0.1:11434')
 MODELS = ('qwen4:35b-a3b', 'qwen3.8:27b')         # the first one installed is used, until you choose another
 HISTORY = 30                                      # messages of a conversation sent back to the model
-NUM_CTX = 16384
+NUM_CTX = 24576
 LABEL = 'in.vithoba.mini'
 APP_DIRS = [Path(d) for d in os.environ.get('VITHOBA_APP_DIRS', os.pathsep.join([
     '/Applications', '/Applications/Utilities', '/System/Applications', '/System/Applications/Utilities',
