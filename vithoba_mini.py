@@ -55,7 +55,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-11'
+BUILD = 'MM-11.1'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -90,8 +90,23 @@ DEFAULT_MACHINES = [
 ]
 
 REMEMBER = re.compile(r'^\s*(?:please\s+)?remember(?:\s+that)?[\s,:]+(.{3,})$', re.I | re.S)
-ALLOWED = [ipaddress.ip_network(n) for n in ('127.0.0.0/8', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16',
-                                             '100.64.0.0/10', 'fd7a:115c:a1e0::/48', 'fe80::/10')]
+# MM-11.1: now that Vithoba holds his mail and Slack and can send mail, only this Mac and his own Tailscale devices may open it
+# (no longer anyone on the home Wi-Fi).
+ALLOWED = [ipaddress.ip_network(n) for n in ('127.0.0.0/8', '::1/128', '100.64.0.0/10', 'fd7a:115c:a1e0::/48')]
+_HOST_OK = re.compile(r'^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|\d+\.\d+\.\d+\.\d+|\[[0-9a-f:]+\]|[\w-]+(\.[\w-]+)*\.ts\.net|[\w-]+)(:\d+)?$', re.I)
+
+
+def host_ok(host):
+    """The address typed to reach Vithoba: this Mac, an IP, a Tailscale name or a bare machine name; never someone else's
+    domain (a page elsewhere pointing its name at this Mac to read the mail)."""
+    return bool(_HOST_OK.match((host or '').strip()))
+
+
+def origin_ok(origin, host):
+    """A POST from a page: only from Vithoba's own page, never from another site open in some browser."""
+    if not origin:
+        return True
+    return urllib.parse.urlsplit(origin).netloc.lower() == (host or '').strip().lower()
 
 
 def now():
@@ -408,7 +423,7 @@ class Brain:
         doer = getattr(self, 'doer', None)                        # MM-11: the one place to ask sees and does everything
         if doer is not None and doer.is_order(text):
             job.act = doer
-        elif doer is not None and messages[-1]['role'] == 'user':
+        elif doer is not None and not context and messages[-1]['role'] == 'user':
             found = doer.lookup(text)
             if found:
                 messages[-1] = {'role': 'user', 'content': text + '\n\n---\nWHAT VITHOBA FOUND IN HIS MAIL, SLACK AND PLATE FOR THIS '
@@ -1080,9 +1095,16 @@ def handler_for(app, web=WEB):
             self.end_headers()
             self.wfile.write(data)
 
-        def _guard(self):
+        def _guard(self, post=False):
             if not allowed(self.client_address[0]):
-                self._send(403, {'error': 'only your own network may open Vithoba'})
+                self._send(403, {'error': 'only this Mac and your Tailscale devices may open Vithoba'})
+                return False
+            if not host_ok(self.headers.get('Host')):
+                self._send(403, {'error': 'not by that name'})
+                return False
+            if post and (not origin_ok(self.headers.get('Origin'), self.headers.get('Host'))
+                         or not (self.headers.get('Content-Type') or '').lower().startswith('application/json')):
+                self._send(403, {'error': 'only from the Vithoba page'})
                 return False
             return True
 
@@ -1126,7 +1148,7 @@ def handler_for(app, web=WEB):
             self._send(200, raw=p.read_bytes(), ctype=ctype)
 
         def do_POST(self):
-            if not self._guard():
+            if not self._guard(post=True):
                 return
             u = urllib.parse.urlsplit(self.path)
             n = int(self.headers.get('Content-Length') or 0)

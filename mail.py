@@ -243,7 +243,7 @@ def _sender_name(s):
 class Mail:
     def __init__(self, store, work, brain, home, threaded=True, reader=None, clock=time.time):
         self.s, self.w, self.b, self.home, self.clock = store, work, brain, Path(home), clock
-        self.reader = reader or (lambda since: read_mail_app(since, self.home, known=self._known))
+        self.reader = reader or (lambda since: read_mail_app(since, self.home, known=self._known, most=self._most(since)))
         self.lock = threading.Lock()
         self.status, self.why = 'waiting', ''
         self.last = 0.0
@@ -353,6 +353,12 @@ class Mail:
                 self.s._w("UPDATE mail SET kind='ignore', muted='you' WHERE id=?", (r['id'],))
                 self.s._w("UPDATE items SET state='dropped' WHERE mail=? AND state='open'", (r['id'],))
         return who
+
+    def _most(self, since):
+        """How many of each inbox's newest to look at: a few after a recent look (Mail answers sooner and stays free),
+        sixty after a long gap or the first time."""
+        gap = self.clock() - since
+        return 60 if gap > 3 * 3600 else max(15, min(60, 15 + int(gap / 600) * 5))
 
     def _known(self, mid):
         return bool(self.s._q('SELECT id FROM mail WHERE mid=?', (mid,), one=True))
@@ -468,6 +474,7 @@ class Mail:
             logging.warning('sorting mail %s: %s', mid, e)
             self.why = 'the brain could not sort mail just now'
             return                                             # stays new; tried again next time
+        out = out if isinstance(out, dict) else {}
         kind = out.get('kind') if out.get('kind') in KINDS else 'fyi'
         vid = next((v['id'] for v in vs if v['name'].lower() == str(out.get('venture', '')).lower()), '')
         named = self.w.by_words('%s %s' % (m['subject'], (m['body'] or '')[:1500])) if m['origin'] == 'mail' else None

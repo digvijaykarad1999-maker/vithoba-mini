@@ -372,6 +372,27 @@ class Acting(Base):
         self.assertEqual(a.draft(int(last['origin'][10:]))['to_addr'], 'vinayak.k@mitskillsindia.edu.in')
         self.assertEqual(self.sent, [])
 
+    def test_one_press_one_mail_even_when_mail_is_slow(self):
+        a = self.app.act
+        did = a.s._w("INSERT INTO drafts(to_addr, subject, body, created) VALUES('a@b.com', 'Hi', 'Hi', ?)", (time.time(),))
+        inner = []
+        def slow(**k):                                   # a second press arrives while Mail is still busy with the first
+            try:
+                a.send(did, window=True)
+                inner.append('sent twice')
+            except ValueError as e:
+                inner.append(str(e))
+            self.sent.append(k)
+        a.sender = slow
+        a.send(did, really=True)
+        self.assertEqual(len(self.sent), 1); self.assertIn('already on its way', inner[0])
+        self.assertEqual(a.draft(did)['state'], 'sent')
+        did2 = a.s._w("INSERT INTO drafts(to_addr, subject, body, created) VALUES('a@b.com', 'Hi', 'Hi', ?)", (time.time(),))
+        a.sender = lambda **k: (_ for _ in ()).throw(RuntimeError('Mail is not answering'))
+        with self.assertRaises(RuntimeError):
+            a.send(did2, really=True)
+        self.assertEqual(a.draft(did2)['state'], 'draft', 'a failed send can be tried again')
+
     def test_unknown_people_open_in_mail_and_discard(self):
         a = self.app.act
         self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Ramesh', 'to': 'ramesh@x.com', 'cc': [],
@@ -807,10 +828,16 @@ class Routes(Base):
         srv.close()
 
     def test_who_may_open_it(self):
-        for ip in ('127.0.0.1', '192.168.1.24', '10.0.0.5', '100.75.93.56', '::1', '::ffff:192.168.1.5', 'fd7a:115c:a1e0::1'):
+        for ip in ('127.0.0.1', '100.75.93.56', '::1', '::ffff:127.0.0.1', 'fd7a:115c:a1e0::1'):
             self.assertTrue(V.allowed(ip), ip)
-        for ip in ('8.8.8.8', '100.128.0.1', '2001:4860::1', 'garbage'):
+        for ip in ('8.8.8.8', '100.128.0.1', '2001:4860::1', 'garbage', '192.168.1.24', '10.0.0.5', '::ffff:192.168.1.5'):
             self.assertFalse(V.allowed(ip), ip)
+        for h in ('127.0.0.1:7700', 'localhost:7700', 'vithoba-mini:7700', 'vithoba-mini.tail1234.ts.net:7700', '100.75.93.56:7700', '[::1]:7700'):
+            self.assertTrue(V.host_ok(h), h)
+        for h in ('evil.example.com:7700', 'mail.attacker.net', '', None):
+            self.assertFalse(V.host_ok(h), h)
+        self.assertTrue(V.origin_ok('', '127.0.0.1:7700')); self.assertTrue(V.origin_ok('http://127.0.0.1:7700', '127.0.0.1:7700'))
+        self.assertFalse(V.origin_ok('https://evil.example.com', '127.0.0.1:7700'))
 
 
 class MacApps(Base):
@@ -944,10 +971,16 @@ class OverHTTP(Base):
             self.assertIn('job', got)
             with urllib.request.urlopen(base + '/api/outside') as r:
                 self.assertIn('place', json.loads(r.read()))
-            req = urllib.request.Request(base + '/api/ask', data=b'not json', method='POST')
+            req = urllib.request.Request(base + '/api/ask', data=b'not json', method='POST', headers={'Content-Type': 'application/json'})
             with self.assertRaises(urllib.error.HTTPError) as e:
                 urllib.request.urlopen(req)
             self.assertEqual(e.exception.code, 400)
+            for headers in ({'Content-Type': 'text/plain'}, {'Content-Type': 'application/json', 'Origin': 'https://evil.example.com'},
+                            {'Content-Type': 'application/json', 'Host': 'evil.example.com:7700'}):
+                req = urllib.request.Request(base + '/api/work/order', data=json.dumps({'text': 'mail Vinayak hi'}).encode(), method='POST', headers=headers)
+                with self.assertRaises(urllib.error.HTTPError) as e:
+                    urllib.request.urlopen(req)
+                self.assertEqual(e.exception.code, 403, headers)
         finally:
             srv.shutdown(); srv.server_close()
 

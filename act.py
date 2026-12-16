@@ -26,7 +26,7 @@ import mail as MAIL
 
 OWN = ['digvijaykarad1999@gmail.com', 'digvijay@wariart.com']            # his only two addresses (he said, 16 Dec)
 NOT_HIS = {'digvijay.karad@mitindia.com'}                                 # made for him but not his: never write to it
-SELF = {'me', 'myself', 'self', 'digvijay', 'digvijay karad', 'him', 'himself'}
+SELF = {'me', 'myself', 'self', 'digvijay', 'digvijay karad'}
 ORDER_WAIT = 150                     # seconds he waits at most for TELL VITHOBA
 DOCKET_MAX = 20000                   # characters of the docket told to the brain
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
@@ -120,6 +120,7 @@ class Act:
         self.sender = sender or (lambda **k: _send_mail_app(self.home, **k))
         self._accounts = accounts or (lambda: _accounts_mail_app(self.home))
         self.accts, self.accts_at = [], 0.0
+        self.alock, self.olock = threading.Lock(), threading.Lock()
         self.advising, self.doing, self.said = False, False, ''
         self.turn, self.stage = 0, ''
         self.slack = None                                   # MM-11: set by the app
@@ -132,6 +133,8 @@ class Act:
                     sender TEXT DEFAULT '', subject TEXT DEFAULT '', at REAL, body TEXT DEFAULT '', files TEXT DEFAULT '[]');
             ''')
         self._seed()
+        store._w("UPDATE drafts SET state='draft', why=? WHERE state='sending'",       # Vithoba stopped mid-send: let him look first
+                 ('Vithoba stopped while handing this to Mail. Look in Mail\'s Sent box before sending it again.',))
         if mail is not None:                                   # his group's addresses, seen in his mail and Slack (16 Dec)
             have = mail.circle()
             add = [d for d in CIRCLE if d not in have and d not in (store.get('circle_offered') or [])]
@@ -232,11 +235,18 @@ class Act:
         return hits[0] if len(set(hits)) == 1 else ''
 
     def accounts(self, fresh=False):
-        if fresh or not self.accts or self.clock() - self.accts_at > 3600:
-            try:
-                self.accts, self.accts_at = self._accounts(), self.clock()
-            except Exception as e:
-                logging.info('mail accounts: %s', e)
+        """The Mail app's accounts, looked up at most once an hour (after a failure, again in ten minutes), one look at a time."""
+        if not (fresh or not self.accts_at or self.clock() - self.accts_at > (3600 if self.accts else 600)):
+            return self.accts
+        if not self.alock.acquire(blocking=False):
+            return self.accts
+        try:
+            self.accts = self._accounts() or self.accts
+        except Exception as e:
+            logging.info('mail accounts: %s', e)
+        finally:
+            self.accts_at = self.clock()
+            self.alock.release()
         return self.accts
 
     # ------------------------------------------------------------ what the brain knows, for both
@@ -329,10 +339,11 @@ class Act:
         text = ' '.join(str(text or '').split())
         if not text:
             raise ValueError('nothing to do')
-        if self.doing:
-            raise RuntimeError('still on the last one')
-        self.doing, self.said = True, ''
-        self.turn += 1
+        with self.olock:
+            if self.doing:
+                raise RuntimeError('still on the last one')
+            self.doing, self.said = True, ''
+            self.turn += 1
         self.stage = 'reading what you said'
         self.s.put('order', {'text': text, 'at': self.clock(), 'answer': '', 'kind': '', 'draft': 0, 'item': 0, 'busy': True})
         (threading.Thread(target=self._order, args=(text, self.turn), daemon=True).start() if self.threaded else self._order(text, self.turn))
@@ -349,7 +360,7 @@ class Act:
 
     def _accounts_soon(self):
         """The Mail app's accounts, without ever making him wait: what is known now; a fresh look in the background."""
-        if not self.accts or self.clock() - self.accts_at > 3600:
+        if not self.accts_at or self.clock() - self.accts_at > (3600 if self.accts else 600):
             if self.threaded:
                 threading.Thread(target=self.accounts, daemon=True).start()
             else:
@@ -369,7 +380,7 @@ class Act:
                    'line starting with a verb; venture); kind "answer" for a question or anything else (answer: a few plain sentences). '
                    'Never claim to have sent anything. If he means himself ("me", "myself"), to_name is "me". Answer only with JSON.\n\n'
                    'HIS OWN ADDRESSES (only these are his): %s\n\nPEOPLE AND ADDRESSES HE HAS MAIL WITH:\n%s\n\n%s'
-                   % (text, ', '.join(self.mine()), '\n'.join(people) or '- none known yet', self._picture()))
+                   % (text, ', '.join(self.mine()), '\n'.join(people) or '- none known yet', self.lookup(text)))
             schema = {'type': 'object', 'required': ['kind', 'answer', 'task', 'venture', 'to_name', 'to', 'cc', 'subject', 'body'], 'properties': {
                 'kind': {'type': 'string', 'enum': list(KINDS)}, 'answer': {'type': 'string'}, 'task': {'type': 'string'},
                 'venture': {'type': 'string', 'enum': names + ['NONE']}, 'to_name': {'type': 'string'}, 'to': {'type': 'string'},
@@ -427,10 +438,11 @@ class Act:
     def do_now(self, text):
         """TELL VITHOBA from the main ASK: the same, but he waits in the conversation instead."""
         text = ' '.join(str(text or '').split())
-        if self.doing:
-            return {'answer': 'Vithoba is still on the last thing you told it. Ask again in a moment.', 'draft': 0, 'kind': 'answer'}
-        self.doing, self.said = True, ''
-        self.turn += 1
+        with self.olock:
+            if self.doing:
+                return {'answer': 'Vithoba is still on the last thing you told it. Ask again in a moment.', 'draft': 0, 'kind': 'answer'}
+            self.doing, self.said = True, ''
+            self.turn += 1
         self.stage = 'the brain is writing'
         self.s.put('order', {'text': text, 'at': self.clock(), 'answer': '', 'kind': '', 'draft': 0, 'item': 0, 'busy': True})
         self._order(text, self.turn)
@@ -498,20 +510,24 @@ class Act:
         """Only when he pressed SEND and then SEND NOW (really), or OPEN IN MAIL (window: Mail shows it; he sends it there)."""
         d = self.draft(did)
         if d['state'] != 'draft':
-            raise ValueError('that one is already ' + d['state'])
+            raise ValueError('that one is already on its way' if d['state'] == 'sending' else 'that one is already ' + d['state'])
         to = [a for a in ADDR.findall(d['to_addr'] or '')]
         cc = [a for a in ADDR.findall(d['cc'] or '')]
         if not window and not really:
             raise PermissionError('not sent: press SEND NOW to send it')
         if not to and not window:
             raise ValueError('there is no address in TO')
+        with self.s.lock, self.s.db:                          # MM-11.1: one press wins; a second, while Mail is slow, does nothing
+            claimed = self.s.db.execute("UPDATE drafts SET state='sending' WHERE id=? AND state='draft'", (did,)).rowcount
+        if not claimed:
+            raise ValueError('that one is already on its way')
         try:
             self.sender(to=to, cc=cc, subject=d['subject'], body=d['body'], sender=d['sender'], send=not window)
         except MAIL.NotAllowed:
-            self.s._w("UPDATE drafts SET why=? WHERE id=?", ('macOS has not let Vithoba use Mail for this', did))
+            self.s._w("UPDATE drafts SET why=?, state='draft' WHERE id=?", ('macOS has not let Vithoba use Mail for this', did))
             raise
         except Exception as e:
-            self.s._w("UPDATE drafts SET why=? WHERE id=?", (str(e)[:200], did))
+            self.s._w("UPDATE drafts SET why=?, state='draft' WHERE id=?", (str(e)[:200], did))
             raise
         self.s._w("UPDATE drafts SET state=?, sent=?, why='' WHERE id=?", ('in mail' if window else 'sent', self.clock(), did))
         logging.info('draft %d %s', did, 'opened in Mail' if window else 'sent, as he asked')

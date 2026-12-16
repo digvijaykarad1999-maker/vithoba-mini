@@ -59,6 +59,7 @@ class Slack:
         self.fetch = fetch or _fetch
         self.busy, self.why, self.last = False, '', 0
         self.names = {}
+        self.lock = threading.Lock()
         with store.lock, store.db:
             store.db.executescript('''
                 CREATE TABLE IF NOT EXISTS slack (id INTEGER PRIMARY KEY, ch TEXT, chname TEXT DEFAULT '', kind TEXT DEFAULT '',
@@ -93,7 +94,7 @@ class Slack:
 
     # ------------------------------------------------------------ reading
     def look(self):
-        if self.busy or not self.token():
+        if not self.token() or not self.lock.acquire(blocking=False):
             return 0
         self.busy, n = True, 0
         try:
@@ -127,6 +128,7 @@ class Slack:
             logging.warning('slack: %s', e)
         finally:
             self.busy = False
+            self.lock.release()
         return n
 
     def _people(self):
