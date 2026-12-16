@@ -1,4 +1,4 @@
-"""VITHOBA MM-8 · the mail: what comes in by mail, and what he or his PA sends to Vithoba, sorted by the brain.
+"""VITHOBA MM-8.4 · the mail: what comes in by mail, and what he or his PA sends to Vithoba, sorted by the brain.
 
 Every few minutes it asks the Mac's own Mail app (through AppleScript, so Vithoba never holds a password) for what
 arrived in the inbox since it last looked. Each new message is read by the brain on this Mac and sorted:
@@ -28,6 +28,38 @@ RS, US = '\x1e', '\x1f'
 STALE_DAYS = 5                 # mail older than this, with nothing coming up, does not become a task
 DEFAULT_MUTED = ['workindia', 'acquire.com', 'naukri', 'apna.co', 'jobs-noreply@linkedin.com', 'jobalerts', 'internshala',
                  'newsletter', 'marketing@', 'promotions']    # never shown, unless from someone who matters
+DEFAULT_CIRCLE = ['mitpune.edu.in', 'mitskillsindia.edu.in', 'mitsde.com', 'mitwpu.edu.in', 'wariart.com']
+                                # his institutions: mail from these addresses is always read by the brain, never sieved
+FREE_MAIL = ('gmail.', 'googlemail.', 'yahoo.', 'outlook.', 'hotmail.', 'live.', 'icloud.', 'me.com', 'mac.com',
+             'proton', 'rediffmail.', 'aol.', 'zoho.')
+
+# Bulk mail, sent to many people by a machine: sieved out before the brain is asked (MM-8.4).
+_BULK_HOST = re.compile(r'@(?:[\w-]+\.)*?(?:e|em|e\d|h\d|email|emails|mail|mailer|mailers|mailing|mailings|news(?:-[\w]+)?|newsletters?|'
+                        r'updates?|communications?|campaign|campaigns|announcements|info|mkt\w*|crm|ecomm|marketing|promo\w*|'
+                        r'discover|offers|deals|engage|hello-news)\.[\w.-]+\.\w+', re.I)
+_BULK_LOCAL = re.compile(r'[<\s"]?(?:info|news|newsletters?|marketing|promotions?|offers|deals|recommendations|digest|'
+                         r'notifications?|announcements|editor|send|campaign|mailer|updates?)@', re.I)
+_SYSTEM = ('accounts.google.com', 'noreply-accounts@google.com', 'workspace-noreply@google.com', 'alerts@hdfcbank',
+           'instaalerts', 'no-reply@google.com')
+_SYSTEM_SUBJECT = re.compile(r'\b(otp|one[- ]time password|verification code|access code|security alert|sign-?in attempt|'
+                             r'login alert|has been delivered|was delivered)\b', re.I)
+
+
+def bulk(sender, subject=''):
+    """Why this looks like machine mail sent to many (a short reason), or None."""
+    low = (sender or '').lower()
+    if any(w in low for w in _SYSTEM):
+        return 'account notice'
+    if _SYSTEM_SUBJECT.search(subject or ''):
+        return 'automatic notice'
+    if _BULK_HOST.search(low) or _BULK_LOCAL.search(' ' + low):
+        return 'bulk mail'
+    return None
+
+
+def domain(sender):
+    m = re.search(r'@([\w.-]+\.\w+)', sender or '')
+    return m.group(1).lower() if m else ''
 
 HEADS = '''on run argv
   set secsBack to (item 1 of argv) as integer
@@ -228,6 +260,10 @@ class Mail:
                 store._w("ALTER TABLE mail ADD COLUMN %s TEXT DEFAULT ''" % col)
         if store.get('muted') is None:
             store.put('muted', DEFAULT_MUTED)
+        if store.get('circle') is None:
+            store.put('circle', DEFAULT_CIRCLE)
+        if not store.get('mm84_tidy'):
+            self._tidy()
         work.mail = self
         if threaded:
             threading.Thread(target=self._loop, daemon=True).start()
@@ -246,6 +282,60 @@ class Mail:
     def is_muted(self, sender, subject=''):
         low = ('%s %s' % (sender or '', subject or '')).lower()
         return next((w for w in self.muted() if len(w) >= 3 and w in low), None)
+
+    def circle(self):
+        return self.s.get('circle') or []
+
+    def set_circle(self, items):
+        if isinstance(items, str):
+            items = items.split(',')
+        clean = []
+        for x in items or []:
+            x = str(x).strip().lower().lstrip('@')
+            x = x.split('@')[-1]
+            if x and '.' in x and x not in clean:
+                clean.append(x[:80])
+        self.s.put('circle', clean[:50])
+        return clean
+
+    def in_circle(self, sender):
+        d = domain(sender)
+        return bool(d) and any(d == c or d.endswith('.' + c) for c in self.circle())
+
+    def _learn(self, sender):
+        """Mail from someone who matters: their institution's address joins his circle (not Gmail and the like)."""
+        d = domain(sender)
+        if d and not any(f in d for f in FREE_MAIL) and not self.in_circle(sender):
+            self.s.put('circle', self.circle() + [d])
+
+    def sieve(self, m):
+        """Put away, without asking the brain, what is on his never-show list or is plainly bulk. True if it did."""
+        if m['origin'] != 'mail' or self.w.by_person(m['sender'])[1] or self.in_circle(m['sender']):
+            return False
+        why = self.is_muted(m['sender'], m['subject'])
+        why = ('never shown (%s)' % why) if why else bulk(m['sender'], m['subject'])
+        if not why:
+            return False
+        self.s._w("UPDATE mail SET kind='ignore', muted=?, summary=?, state='sorted', sorted=? WHERE id=?",
+                  (why[:80], why, self.clock(), m['id']))
+        self.s._w("UPDATE items SET state='dropped' WHERE mail=? AND state='open'", (m['id'],))
+        return True
+
+    def _tidy(self):
+        """Once, on MM-8.4: mail left unsorted by MM-8.2 ("too many at once") from the last three days goes back to be
+        sorted; what is now plainly bulk or on the never-show list is put away, with anything it put on the plate."""
+        for r in self.s._q("SELECT id FROM mail WHERE summary='(too many at once; not sorted)' AND at>?", (self.clock() - 3 * 86400,)):
+            self.s._w("UPDATE mail SET state='new', kind='', summary='' WHERE id=?", (r['id'],))
+        for m in self.s._q("SELECT * FROM mail WHERE origin='mail' AND kind!='ignore'"):
+            self.sieve(m)
+        self.s.put('mm84_tidy', True)
+
+    def _first(self, ids):
+        """Which new mail to sort first: people who matter, then his institutions, then the newest."""
+        def rank(i):
+            m = self.s._q('SELECT sender, at FROM mail WHERE id=?', (i,), one=True)
+            return (0 if self.w.by_person(m['sender'])[1] else 1 if self.in_circle(m['sender']) else 2, -(m['at'] or 0))
+        return sorted(ids, key=rank)
 
     def mute(self, mid):
         """Never show this sender again: their mail is put away and the things it put on the plate are taken off."""
@@ -306,10 +396,8 @@ class Mail:
                 new.append(mid)
             self.s.put('mail_since', started)
             self.last, self.status, self.why = started, 'reading', ''
-            new.sort(key=lambda i: -(self.s._q('SELECT at FROM mail WHERE id=?', (i,), one=True)['at'] or 0))
-            for i in new[MOST:]:
-                self.s._w("UPDATE mail SET state='old', kind='fyi', summary='(too many at once; not sorted)' WHERE id=?", (i,))
-            for i in new[:MOST]:
+            keep = [i for i in new if not self.sieve(self.s._q('SELECT * FROM mail WHERE id=?', (i,), one=True))]
+            for i in self._first(keep)[:MOST]:              # the rest stay new: sorted on the next rounds, not skipped
                 self.sort(i)
             return len(new)
         finally:
@@ -339,17 +427,18 @@ class Mail:
         files = json.loads(m['files'] or '[]')
         pv, person = self.w.by_person(m['sender']) if m['origin'] == 'mail' else (None, None)
         pname = next((v['name'] for v in vs if v['id'] == pv), 'no venture set')
-        hush = None if person else self.is_muted(m['sender'], m['subject']) if m['origin'] == 'mail' else None
-        if hush:                                               # on his never-show list: put away without asking the brain
-            self.s._w("UPDATE mail SET kind='ignore', muted=?, summary=?, state='sorted', sorted=? WHERE id=?",
-                      (hush, 'never shown (%s)' % hush, self.clock(), mid))
+        if self.sieve(m):                                      # never-show list or plain bulk: put away without the brain
             return
+        circle = m['origin'] == 'mail' and not person and self.in_circle(m['sender'])
+        if person and m['origin'] == 'mail':
+            self._learn(m['sender'])
         today = time.strftime('%A %d %B %Y', time.localtime(self.clock()))
         sent = time.strftime('%A %d %B %Y', time.localtime(m['at'] or self.clock()))
         ask = ('Something reached him. Sort it for him, strictly: he is busy, and only what needs HIM belongs on his list. '
                'Answer only with JSON. Today is %s; this arrived %s.\n' % (today, sent) +
                'kind: "task" only if a real person needs something from him personally (a reply, a decision, a signature, a meeting, '
-               'a payment he must make) or he has a deadline; "read" if he personally must open or go through a document sent to '
+               'a payment he must make, an account or service of his that will lapse or be limited unless he acts) or he has a deadline; '
+               'a calendar invitation sent to him is a "task" (accept or decline it), due the day of the meeting; "read" if he personally must open or go through a document sent to '
                'him; "fyi" if worth knowing but nothing to do; "ignore" for anything sent to many people: newsletters, job portals '
                'and job alerts, marketplaces, promotions, cold sales pitches, receipts, automatic notifications, social media.\n'
                'due: the date of the deadline, meeting or event it is about, as YYYY-MM-DD, or "" if there is none. '
@@ -360,6 +449,7 @@ class Mail:
                'venture: which of his ventures it belongs to, or NONE.\n\nHIS VENTURES:\n' +
                '\n'.join('- %s%s' % (v['name'], ' (%s)' % v['note'] if v.get('note') else '') for v in vs) +
                ('\n\nTHIS IS FROM SOMEONE WHO MATTERS TO HIM (%s, %s): never "ignore"; assume they may be waiting on him.' % (person, pname) if person else '') +
+               ('\n\nTHIS IS FROM HIS OWN INSTITUTION (%s): never "ignore"; meetings, invitations and requests here are his work.' % domain(m['sender']) if circle else '') +
                '\n\n%s: %s\nSUBJECT: %s\n%s\n\n%s' % ('FROM' if m['origin'] == 'mail' else 'SHARED', m['sender'], m['subject'],
                                                      'ATTACHMENTS: ' + ', '.join(files) if files else '', (m['body'] or '')[:3500]))
         schema = {'type': 'object', 'required': ['kind', 'venture', 'summary', 'tasks', 'look', 'due'], 'properties': {
@@ -377,8 +467,13 @@ class Mail:
             return                                             # stays new; tried again next time
         kind = out.get('kind') if out.get('kind') in KINDS else 'fyi'
         vid = next((v['id'] for v in vs if v['name'].lower() == str(out.get('venture', '')).lower()), '')
-        if person:                                             # his own list wins over the brain's guess
-            vid = pv or vid
+        named = self.w.by_words('%s %s' % (m['subject'], (m['body'] or '')[:1500])) if m['origin'] == 'mail' else None
+        if person:                                             # his own list wins over the brain's guess,
+            vid = named or pv or vid                           # unless the mail plainly names another venture
+            if kind == 'ignore':
+                kind = 'fyi'
+        elif circle:
+            vid = named or vid
             if kind == 'ignore':
                 kind = 'fyi'
         due = str(out.get('due') or '').strip()[:10]
@@ -403,8 +498,9 @@ class Mail:
             self.why = ''
 
     def retry(self):
-        for m in self.s._q("SELECT id FROM mail WHERE state='new' ORDER BY at DESC LIMIT ?", (MOST,)):
-            self.sort(m['id'])
+        ids = [m['id'] for m in self.s._q("SELECT id FROM mail WHERE state='new' ORDER BY at DESC LIMIT 200")]
+        for i in self._first(ids)[:MOST]:
+            self.sort(i)
 
     def _loop(self):
         time.sleep(20)                                         # let the brain wake first
@@ -442,5 +538,5 @@ class Mail:
                 counts[r['kind']] = r['n']
         waiting = self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n']
         hidden = self.s._q("SELECT COUNT(*) AS n FROM mail WHERE kind='ignore' AND at>?", (day,), one=True)['n']
-        return {'hidden': hidden, 'muted': self.muted(), 'sorting': self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n'] if self.busy else 0, 'on': self.on(), 'status': self.status if self.on() else 'off', 'why': self.why, 'last': self.last,
+        return {'hidden': hidden, 'muted': self.muted(), 'circle': self.circle(), 'sorting': self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n'] if self.busy else 0, 'on': self.on(), 'status': self.status if self.on() else 'off', 'why': self.why, 'last': self.last,
                 'recent': rows, 'day': counts, 'waiting': waiting, 'busy': self.busy}

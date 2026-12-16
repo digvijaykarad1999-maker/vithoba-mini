@@ -13,6 +13,7 @@ Standard library only, Python 3.9.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import re
@@ -130,7 +131,11 @@ class Work:
             if '@' in p:
                 return re.sub(r'[^a-z0-9@.]+', ' ', p).strip() in low
             parts = [w for w in re.sub(r'[^a-z0-9]+', ' ', p).split() if w not in ('dr', 'mr', 'mrs', 'ms', 'prof')]
-            return bool(parts) and all(' %s ' % w in low or ' %s.' % w in low for w in parts)
+            have = re.sub(r'[^a-z0-9]+', ' ', low).split()
+            def near(w):                                       # a slip of one or two letters in a long name still counts
+                return ' %s ' % w in low or ' %s.' % w in low or (len(w) >= 6 and any(
+                    len(h) >= 6 and h[0] == w[0] and difflib.SequenceMatcher(None, w, h).ratio() >= 0.85 for h in have))
+            return bool(parts) and all(near(w) for w in parts)
         for v in self.ventures():
             for p in v.get('people') or []:
                 if hit(p):

@@ -53,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-8.3'
+BUILD = 'MM-8.4'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -971,6 +971,8 @@ class App:
                     w.set_people(body.get('people'))
                 if 'muted' in body:
                     self.mail.set_muted(body.get('muted'))
+                if 'circle' in body:
+                    self.mail.set_circle(body.get('circle'))
             elif what == 'share':                                  # from the iPhone's Share menu, or anything else
                 m = self.mail.share(body.get('text', ''), str(body.get('from') or 'iphone'))
                 return 200, {'ok': True, 'shared': m['id'], 'said': 'Vithoba has it; the brain is sorting it.'}

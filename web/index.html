@@ -435,7 +435,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .rev.live { color: var(--teal); }
 .vedit { padding: calc(var(--u) * .5) 0; border-top: var(--x) dashed #2a2216; display: grid; grid-template-columns: 1fr 1.4fr auto; gap: calc(var(--u) * .4); margin-top: calc(var(--u) * .4); }
 .vedit input:nth-child(4) { grid-column: 1 / 2; } .vedit input:nth-child(5) { grid-column: 2 / 4; }
-.vany { grid-template-columns: 1fr; } .vany .vt { color: var(--pophali); } .vmute .vt { color: var(--saffron); }
+.vany { grid-template-columns: 1fr; } .vany .vt { color: var(--pophali); } .vmute .vt { color: var(--saffron); } .vcircle .vt { color: var(--gold); }
 .vedit input { padding: calc(var(--u)*.35) calc(var(--u)*.5); font-size: calc(var(--u) * .82); min-width: 0; }
 .tab .w.fc { color: var(--teal); } .tab .w.fx { color: var(--saffron); }
 .foot .fc, .rsl.fc { color: var(--teal); }
@@ -1284,6 +1284,8 @@ function drawVEdit() {
   any.append(el('div', 'vt', 'PEOPLE WHO MATTER · ANY VENTURE'), ai); pl.append(any);
   const nv = el('div', 'vedit vany vmute'); const ni = el('input', 'field'); ni.value = ((W7.mail && W7.mail.muted) || []).join(', '); ni.placeholder = 'senders, addresses or words never to show';
   nv.append(el('div', 'vt', 'NEVER SHOW · SENDERS, ADDRESSES OR WORDS'), ni); pl.append(nv);
+  const cv = el('div', 'vedit vany vcircle'); const ci = el('input', 'field'); ci.value = ((W7.mail && W7.mail.circle) || []).join(', '); ci.placeholder = 'mail addresses of your institutions, e.g. mitpune.edu.in';
+  cv.append(el('div', 'vt', 'YOUR INSTITUTIONS · MAIL FROM THESE IS ALWAYS READ'), ci); pl.append(cv);
   W7.ventures.concat([{ id: '', name: '', note: '', words: [], people: [] }]).forEach(v => {
     const r = el('div', 'vedit'); r.dataset.id = v.id;
     const f = (val, ph) => { const i = el('input', 'field'); i.value = val; i.placeholder = ph; return i; };
@@ -1296,8 +1298,8 @@ $('vchange').onclick = async () => {
   if (!vEditing) { vEditing = true; $('vchange').textContent = 'SAVE'; renderWork(); return; }
   const items = [...document.querySelectorAll('#plate .vedit:not(.vany)')].map(r => { const f = r.querySelectorAll('input'); return { id: r.dataset.id, name: f[0].value, note: f[1].value, words: f[2].value, people: f[3].value }; });
   vEditing = false; $('vchange').textContent = 'VENTURES & PEOPLE';
-  const anyp = document.querySelector('#plate .vany:not(.vmute) input'), mut = document.querySelector('#plate .vmute input');
-  await work('ventures', { ventures: items, people: anyp ? anyp.value : undefined, muted: mut ? mut.value : undefined });
+  const anyp = document.querySelector('#plate .vany:not(.vmute):not(.vcircle) input'), mut = document.querySelector('#plate .vmute input'), cir = document.querySelector('#plate .vcircle input');
+  await work('ventures', { ventures: items, people: anyp ? anyp.value : undefined, muted: mut ? mut.value : undefined, circle: cir ? cir.value : undefined });
 };
 
 // ---------------------------------------------------------------- MM-8: the mail, sorted by the brain

@@ -325,6 +325,77 @@ class MailIn(Base):
         self.assertEqual([i['text'] for i in w.plate()], ['something without a date'], 'its tasks are taken off the plate')
         self.assertNotIn('Recovery request', [r['subject'] for r in m.state()['recent']])
 
+    def test_a_real_day_sieved_before_the_brain(self):
+        """MM-8.4: the shapes of a real day's inbox. Machine mail is put away without the brain; his institutions and his
+        people always reach it; nothing is skipped for being one too many."""
+        import mail as M
+        bulk = ['Shop <mail@e.shop-hotels.net>', '"Campaign Team" <campaign@campaigns.org>', 'Boss <boss@news-hb.brand.com>',
+                'Brand <newsletter@mktmc.brand.com>', 'Pins <recommendations@discover.pins.com>', 'Lego <Noreply@e.crm.toys.com>',
+                'Bank <information@mailers.bank.com>', 'Learn <notifications@account.learn.com>', 'Hotel <noreply@h5.hotel.com>',
+                'Remit <service@info.remit.com>', 'Clothes <care@updates.clothes.com>', 'Paper <editor@email.paper.co.uk>',
+                'Google <no-reply@accounts.google.com>', 'Google <noreply-accounts@google.com>', 'Bank InstaAlerts <alerts@hdfcbank.bank.in>']
+        for b in bulk:
+            self.assertTrue(M.bulk(b, 'Hello'), b)
+        self.assertTrue(M.bulk('Food <noreply@food.in>', 'Your order was delivered superfast'))
+        self.assertTrue(M.bulk('Stream <info@account.stream.com>', 'Your temporary access code'))
+        for real in ['"Ms. Anju" <anju.h@mitpune.edu.in>', 'GoDaddy Renewals <renewals@godaddy.com>', 'Revolut <no-reply@revolut.com>',
+                     'HR <no-reply@company.in>', 'Vinay <vinay.p@gmail.com>', 'Avneer <avneer@flo101.in>']:
+            self.assertIsNone(M.bulk(real, 'Offer letter and onboarding'), real)
+        m, w = self.app.mail, self.app.work
+        w.set_ventures([{'id': 'sde', 'name': 'SDE', 'note': 'School of Distance Education', 'words': 'sde', 'people': 'Dr Malhar Pangrikar'},
+                        {'id': 'vishanti', 'name': 'Vishanti Gurukul', 'words': 'vishanti, gurukul', 'people': 'Vinayak Kshrisagar'}])
+        self.assertEqual(w.by_person('vinayak kshirsagar <vk@mitskillsindia.edu.in>')[0], 'vishanti', 'a slip in a typed name still counts')
+        self.assertEqual(w.by_person('Vinay Patil <vp@x.in>'), (None, None) if 'Vinay Patil' not in w.people() else ('', 'Vinay Patil'))
+        now = time.time()
+        self.box = [{'mid': '<b%d>' % i, 'sender': b, 'subject': 'Sale %d' % i, 'at': now - 100 - i} for i, b in enumerate(bulk)]
+        self.box += [{'mid': '<x%d>' % i, 'sender': 'Someone %d <p%d@somewhere.org>' % (i, i), 'subject': 'Note %d' % i, 'at': now - 500 - i}
+                     for i in range(M.MOST + 5)]
+        self.box += [{'mid': '<inv>', 'sender': '"Ms. Anju" <anju.h@mitpune.edu.in>', 'subject': 'Invitation: SDE In-Person Meeting',
+                      'at': now - 9000, 'body': 'Meeting on Thursday.'},
+                     {'mid': '<vk>', 'sender': 'vinayak kshirsagar <vk@mitskillsindia.edu.in>', 'subject': 'Re: Offer - MIT SDE',
+                      'at': now - 9500, 'body': 'Please expedite the SDE joining formalities.'}]
+        seen = []
+        def answer(body):
+            c = body['messages'][1]['content']
+            if c.startswith('File this note'):
+                return {'venture': 'UNSURE'}
+            seen.append(c)
+            if 'Invitation' in c:
+                self.assertIn('HIS OWN INSTITUTION', c)
+                return {'kind': 'ignore', 'venture': 'NONE', 'summary': 'A meeting.', 'tasks': ['Reply to Anju'], 'look': [], 'due': ''}
+            if 'Offer' in c:
+                return {'kind': 'task', 'venture': 'Vishanti Gurukul', 'summary': 'Joining.', 'tasks': ['Reply to Vinayak'], 'look': [], 'due': ''}
+            return {'kind': 'fyi', 'venture': 'NONE', 'summary': 'A note.', 'tasks': [], 'look': [], 'due': ''}
+        self.o.once = answer
+        m.look()
+        self.assertFalse([c for c in seen if 'Sale ' in c], 'bulk mail never reaches the brain')
+        self.assertIn('Offer', seen[0]); self.assertIn('Invitation', seen[1]), 'his people first, then his institutions'
+        rows = {r['mid']: r for r in self.app.store._q('SELECT mid, kind, venture, state FROM mail')}
+        self.assertTrue(all(rows['<b%d>' % i]['kind'] == 'ignore' for i in range(len(bulk))))
+        self.assertEqual(rows['<inv>']['kind'], 'fyi', 'from his institution: never ignored')
+        self.assertEqual(rows['<inv>']['venture'], 'sde', 'the mail names SDE')
+        self.assertEqual(rows['<vk>']['venture'], 'sde', 'about SDE, though Vinayak is under Vishanti')
+        self.assertEqual(sum(1 for r in rows.values() if r['state'] == 'new'), 7, 'one round sorts at most MOST; the rest wait, not skipped')
+        self.assertIn('mitskillsindia.edu.in', m.circle())
+        m.retry()
+        self.assertEqual(sum(1 for r in self.app.store._q("SELECT state FROM mail") if r['state'] == 'new'), 0)
+        self.app.route('POST', '/api/work/ventures', {}, {'ventures': w.ventures(), 'circle': 'mitpune.edu.in, @newplace.org'})
+        self.assertEqual(m.circle(), ['mitpune.edu.in', 'newplace.org'])
+
+    def test_the_tidy_once_on_upgrade(self):
+        import mail as M
+        st, now = self.app.store, time.time()
+        st._w("INSERT INTO mail(mid, sender, subject, at, kind, state, summary) VALUES('<u1>', 'Anju <a@mitpune.edu.in>', 'Invitation', ?, 'fyi', 'old', '(too many at once; not sorted)')", (now - 3600,))
+        j = st._w("INSERT INTO mail(mid, sender, subject, at, kind, state) VALUES('<u2>', 'Mansi via WorkIndia <support@workindia.in>', 'Interview', ?, 'task', 'sorted')", (now - 3600,))
+        w = self.app.work
+        it = w.capture('Reply to Mansi', mail=j)
+        st.put('mm84_tidy', False)
+        M.Mail(st, w, self.app.brain, self.tmp.name, threaded=False, reader=lambda s: [])
+        self.assertEqual(st._q("SELECT state FROM mail WHERE mid='<u1>'", one=True)['state'], 'new', 'skipped mail goes back to be sorted')
+        self.assertEqual(st._q("SELECT kind FROM mail WHERE mid='<u2>'", one=True)['kind'], 'ignore')
+        self.assertEqual(w.item(it["id"])["state"], "dropped")
+        self.assertTrue(st.get('mm84_tidy'))
+
     def test_mail_not_allowed_or_closed(self):
         import mail as M
         self.box = M.NotAllowed('execution error: Not authorized to send Apple events to Mail. (-1743)')
