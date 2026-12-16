@@ -24,6 +24,9 @@ from pathlib import Path
 
 import mail as MAIL
 
+OWN = ['digvijaykarad1999@gmail.com', 'digvijay@wariart.com']            # his only two addresses (he said, 16 Dec)
+NOT_HIS = {'digvijay.karad@mitindia.com'}                                 # made for him but not his: never write to it
+SELF = {'me', 'myself', 'self', 'digvijay', 'digvijay karad', 'him', 'himself'}
 DOCKET_MAX = 20000                   # characters of the docket told to the brain
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 KINDS = ('mail', 'task', 'answer')
@@ -178,6 +181,8 @@ class Act:
                     add(a, MAIL._sender_name(r['sender']) if '<' in (r['sender'] or '') else '')
         for a in ADDR.findall(self.docket()):
             add(a)
+        for a in NOT_HIS:
+            out.pop(a, None)
         for p in self.w.people() + [p for v in self.w.ventures() for p in (v.get('people') or [])]:
             for a in ADDR.findall(p):
                 add(a)
@@ -186,10 +191,22 @@ class Act:
                 add(a, 'you')
         return out
 
+    def mine(self):
+        """His own addresses: the Mail app's accounts first, then his two (Gmail and Wari Art) as the docket names them."""
+        out = [a.lower() for acc in self.accts for a in acc['addresses']]
+        for a in OWN:
+            if a not in out:
+                out.append(a)
+        return out
+
     def resolve(self, name, addr):
         """An address for whom the brain meant, only from what he knows; '' if none is sure."""
         k = self.known()
         addr = (addr or '').lower().strip()
+        if (name or '').lower().strip(' .') in SELF:
+            return addr if addr in self.mine() else (self.mine() or [''])[0]
+        if addr in NOT_HIS:
+            addr = ''
         if addr in k:
             return addr
         words = [w for w in re.sub(r'[^a-z0-9 ]+', ' ', (name or '').lower()).split() if w not in ('dr', 'mr', 'mrs', 'ms', 'prof', 'sir')]
@@ -317,8 +334,9 @@ class Act:
                    'send: to_name, to (the address only if you see it below or in the docket, else ""), cc, subject, body in his voice: '
                    'short, warm, direct, signed "Digvijay"); kind "task" if he wants something remembered or put on his list (task: one '
                    'line starting with a verb; venture); kind "answer" for a question or anything else (answer: a few plain sentences). '
-                   'Never claim to have sent anything. Answer only with JSON.\n\nPEOPLE AND ADDRESSES HE HAS MAIL WITH:\n%s\n\n%s'
-                   % (text, '\n'.join(people) or '- none known yet', self._picture()))
+                   'Never claim to have sent anything. If he means himself ("me", "myself"), to_name is "me". Answer only with JSON.\n\n'
+                   'HIS OWN ADDRESSES (only these are his): %s\n\nPEOPLE AND ADDRESSES HE HAS MAIL WITH:\n%s\n\n%s'
+                   % (text, ', '.join(self.mine()), '\n'.join(people) or '- none known yet', self._picture()))
             schema = {'type': 'object', 'required': ['kind', 'answer', 'task', 'venture', 'to_name', 'to', 'cc', 'subject', 'body'], 'properties': {
                 'kind': {'type': 'string', 'enum': list(KINDS)}, 'answer': {'type': 'string'}, 'task': {'type': 'string'},
                 'venture': {'type': 'string', 'enum': names + ['NONE']}, 'to_name': {'type': 'string'}, 'to': {'type': 'string'},

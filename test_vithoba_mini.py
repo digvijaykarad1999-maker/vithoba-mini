@@ -288,6 +288,23 @@ class Acting(Base):
         self.assertEqual(a.draft(d['id'])['state'], 'sent')
         self.assertEqual(self.app.route('POST', '/api/work/send', {}, {'id': d['id'], 'really': True})[0], 400, 'never twice')
 
+    def test_mail_myself_goes_only_to_his_own_address(self):
+        a = self.app.act
+        a.set_docket('Not his: digvijay.karad@mitindia.com (made for him, unused).')
+        self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'me',
+                       'to': 'digvijay.karad@mitindia.com', 'cc': [], 'subject': 'Hi', 'body': 'Just saying hi.'}
+        a.order('mail myself saying hi')
+        asked = self.o.asked[-1][1]['messages'][1]['content']
+        self.assertIn('HIS OWN ADDRESSES (only these are his): me@gmail.com', asked)
+        self.assertNotIn('digvijay.karad@mitindia.com', a.known())
+        self.assertEqual(a.draft(a.state()['order']['draft'])['to_addr'], 'me@gmail.com')
+        self.o.once = dict(self.o.once, to_name='Digvijay Karad', to='digvijay@wariart.com')
+        a.order('mail me at Wari Art')
+        self.assertEqual(a.draft(a.state()['order']['draft'])['to_addr'], 'digvijay@wariart.com')
+        self.o.once = dict(self.o.once, to_name='', to='digvijay.karad@mitindia.com')
+        a.order('mail that mitindia address')
+        self.assertEqual(a.draft(a.state()['order']['draft'])['to_addr'], '', 'never the address that is not his')
+
     def test_unknown_people_open_in_mail_and_discard(self):
         a = self.app.act
         self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Ramesh', 'to': 'ramesh@x.com', 'cc': [],
