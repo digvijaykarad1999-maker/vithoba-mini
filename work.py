@@ -59,6 +59,11 @@ class Work:
                     started REAL, planned INTEGER, ended REAL DEFAULT 0, how TEXT DEFAULT '');
                 CREATE INDEX IF NOT EXISTS focus_started ON focus(started);
             ''')
+        cols = {r['name'] for r in store._q('PRAGMA table_info(items)')}
+        for col, decl in (('ref', "TEXT DEFAULT ''"), ('mail', 'INTEGER DEFAULT 0')):   # MM-8: where a thing came from
+            if col not in cols:
+                store._w('ALTER TABLE items ADD COLUMN %s %s' % (col, decl))
+        self.mail = None                    # the mail reader (mail.py), when there is one
         if store.get('ventures') is None:
             store.put('ventures', DEFAULT_VENTURES)
         brain.hooks.append(self.context)
@@ -114,17 +119,17 @@ class Work:
     def item(self, iid):
         return self.s._q('SELECT * FROM items WHERE id=?', (iid,), one=True)
 
-    def capture(self, text, venture=None, origin='deck', today=False):
+    def capture(self, text, venture=None, origin='deck', today=False, filed_by=None, ref='', mail=0):
         text = ' '.join(str(text or '').split())[:500]
         if not text:
             raise ValueError('nothing to capture')
         if venture and self.venture(venture):
-            vid, filed = venture, 'you'
+            vid, filed = venture, filed_by or 'you'
         else:
             vid = self.by_words(text) or ''
-            filed = 'words' if vid else 'filing'
-        iid = self.s._w('INSERT INTO items(text, venture, filed, created, origin) VALUES(?,?,?,?,?)',
-                        (text, vid, filed, self.clock(), str(origin)[:24]))
+            filed = 'words' if vid else ('' if filed_by else 'filing')
+        iid = self.s._w('INSERT INTO items(text, venture, filed, created, origin, ref, mail) VALUES(?,?,?,?,?,?,?)',
+                        (text, vid, filed, self.clock(), str(origin)[:24], str(ref)[:200], int(mail or 0)))
         if today:
             try:
                 self.pick(iid, True)
@@ -228,10 +233,11 @@ class Work:
                 return
             vs = {v['id']: v['name'] for v in self.ventures()}
             wk = self.week()
-            lines = ['- #%d [%s] %s (captured %s)' % (i['id'], vs.get(i['venture'], 'unfiled'), i['text'], _age(self.clock() - i['created']))
-                     for i in plate]
+            lines = ['- #%d [%s] %s (captured %s%s)' % (i['id'], vs.get(i['venture'], 'unfiled'), i['text'], _age(self.clock() - i['created']),
+                                                    ', ' + i['ref'] if i.get('ref') else '') for i in plate]
             hours = ['- %s: %s focused, %d done' % (r['name'], _hm(r['minutes']), r['done']) for r in wk['ventures']]
-            ask = ('Choose %d thing(s) from his plate for today, %s. Prefer what moves a venture forward, what is waiting on him, '
+            ask = ('Choose %d thing(s) from his plate for today, %s. Prefer what moves a venture forward, what is waiting on him '
+                   '(things from his mail or his PA that someone is waiting on count most), '
                    'and a venture that has been quiet this week; do not pick three from one venture unless one is clearly urgent. '
                    'Give each a reason of at most twelve words, and one short sentence for him about the day. Answer only with JSON.\n\n'
                    'THE WEEK SO FAR:\n%s\n\nHIS PLATE:\n%s') % (free, time.strftime('%A %d %B', time.localtime(self.clock())),
@@ -405,8 +411,17 @@ class Work:
         out['picked_done'] = sum(1 for x in th if x['state'] == 'done')
         return out
 
+    def auto_three(self):
+        """Each morning, once: if nothing is chosen for today, the brain chooses the three by itself."""
+        if not self.s.get('auto_three', True) or time.localtime(self.clock()).tm_hour < 7:
+            return False
+        if self.s.get('auto_day') == self.today() or self.three() or not self.plate():
+            return False
+        self.s.put('auto_day', self.today())
+        return self.suggest()
+
     def state(self):
-        return dict(self.brief(), ventures=self.ventures(), three=self.three(), plate=self.plate(), done=self.done_on(self.today()),
+        return dict(self.brief(), mail=self.mail.state() if self.mail else None, ventures=self.ventures(), three=self.three(), plate=self.plate(), done=self.done_on(self.today()),
                     week=self.week(), suggesting=self.suggesting, said=self.said, review=self.last_review(), lengths=list(LENGTHS),
                     today=self.today(), three_max=THREE)
 

@@ -217,6 +217,102 @@ class Today(Base):
             self.assertIn(k, g)
 
 
+class MailIn(Base):
+    def setUp(self):
+        super().setUp()
+        self.box = []
+        self.calls = []
+        def reader(since):
+            self.calls.append(since)
+            if isinstance(self.box, Exception):
+                raise self.box
+            return list(self.box)
+        self.app.mail.reader = reader
+
+    def test_read_sorted_and_put_on_the_plate(self):
+        m, w = self.app.mail, self.app.work
+        self.box = [{'mid': '<a1@x>', 'sender': 'Avneer Shah <avneer@flo101.in>', 'subject': 'Benchmark report', 'at': time.time() - 60,
+                     'account': 'flo101', 'files': ['bench_v3.xlsx'], 'body': 'Numbers attached, need your call by Friday.'},
+                    {'mid': '<n1@x>', 'sender': 'News <news@shop.com>', 'subject': 'Sale!', 'at': time.time() - 30, 'account': 'Gmail',
+                     'files': [], 'body': 'Fifty percent off.'}]
+        answers = ([{'kind': 'task', 'venture': 'flo101', 'summary': 'Avneer sent benchmarks; needs a decision by Friday.',
+                         'tasks': ['Go through bench_v3.xlsx', 'Reply to Avneer with a decision'], 'look': ['bench_v3.xlsx']},
+                        {'kind': 'ignore', 'venture': 'NONE', 'summary': 'A sale.', 'tasks': ['buy things'], 'look': []}])
+        self.o.once = lambda body: answers[0 if 'Benchmark' in body['messages'][1]['content'] else 1]
+        self.assertEqual(m.look(), 2)
+        plate = w.plate()
+        self.assertEqual(sorted(i['text'] for i in plate), ['Go through bench_v3.xlsx', 'Reply to Avneer with a decision'])
+        self.assertTrue(all(i['venture'] == 'flo101' and i['filed'] == 'brain' and i['origin'] == 'mail' for i in plate))
+        self.assertEqual(plate[0]['ref'], 'MAIL · Avneer Shah · Benchmark report')
+        st = m.state()
+        self.assertEqual([r['subject'] for r in st['recent']], ['Benchmark report'], 'the ignored one is kept out of sight')
+        self.assertEqual(st['recent'][0]['look'], ['bench_v3.xlsx']); self.assertEqual(st['recent'][0]['account'], 'flo101'); self.assertEqual(st['recent'][0]['who'], 'Avneer Shah')
+        asked = [b for p, b in self.o.asked if 'Benchmark' in json.dumps(b)][-1]['messages'][1]['content']
+        self.assertIn('ATTACHMENTS: bench_v3.xlsx', asked); self.assertIn('Benchmark report', asked)
+        self.assertEqual(m.look(), 0, 'what was read before is not read again')
+        self.assertEqual(len(w.plate()), 2)
+        self.assertLess(self.calls[0], time.time() - 47 * 3600, 'the first time it looks two days back')
+        self.assertGreater(self.calls[1], time.time() - 400, 'after that, from the last look')
+
+    def test_a_read_without_tasks_and_a_brain_that_is_away(self):
+        m, w = self.app.mail, self.app.work
+        self.box = [{'mid': '<r1>', 'sender': 'PA <pa@x.in>', 'subject': 'Gurukul fee structure draft', 'at': time.time(),
+                     'files': ['fees.pdf'], 'body': 'Please see.'}]
+        self.o.models = []                              # the brain cannot answer
+        self.assertEqual(m.look(), 1)
+        self.assertEqual(w.plate(), [], 'not sorted yet, nothing invented')
+        self.assertEqual(m.state()['waiting'], 1)
+        self.o.models = ['qwen4:35b-a3b']
+        self.o.once = {'kind': 'read', 'venture': 'Vishanti Gurukul', 'summary': 'Fee draft to review.', 'tasks': [], 'look': ['fees.pdf']}
+        m.retry()
+        self.assertEqual([(i['text'], i['venture']) for i in w.plate()], [('Go through fees.pdf', 'vishanti')])
+        self.assertEqual(m.state()['waiting'], 0)
+
+    def test_mail_not_allowed_or_closed(self):
+        import mail as M
+        self.box = M.NotAllowed('execution error: Not authorized to send Apple events to Mail. (-1743)')
+        self.app.mail.look()
+        self.assertEqual(self.app.mail.state()['status'], 'not allowed')
+        self.box = M.NotRunning()
+        self.app.mail.look()
+        self.assertEqual(self.app.mail.state()['status'], 'mail closed')
+        self.app.route('POST', '/api/work/mailon', {}, {'on': False})
+        self.assertEqual(self.app.mail.state()['status'], 'off')
+
+    def test_what_the_script_prints(self):
+        import mail as M
+        out = M.US.join(['<id1>', 'Nitish <n@d.in>', 'Deck', '120', 'Work', 'a.pdf|b.key|', 'Hi,\nsee attached']) + M.RS + 'junk' + M.RS
+        got = M.parse(out, 1000.0)
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]['at'], got[0]['files'], got[0]['body']), (1120.0, ['a.pdf', 'b.key'], 'Hi,\nsee attached'))
+        self.assertIn('messages of mb whose date received > sinceDate', M.SCRIPT)
+        self.assertIn('every account whose enabled is true', M.SCRIPT)
+
+    def test_shared_from_the_phone(self):
+        self.o.once = {'kind': 'task', 'venture': 'Dimiverse', 'summary': 'PA: investor call moved.', 'tasks': ['Confirm the investor call for 4 pm Thursday'], 'look': []}
+        code, r = self.app.route('POST', '/api/work/share', {}, {'text': 'PA: The Delhi investor call moved to Thursday 4 pm, please confirm', 'from': 'iphone'})
+        self.assertEqual(code, 200)
+        it = self.app.work.plate()[0]
+        self.assertEqual((it['text'], it['venture'], it['origin']), ('Confirm the investor call for 4 pm Thursday', 'dimiverse', 'iphone'))
+        self.assertTrue(it['ref'].startswith('SHARED · PA: The Delhi investor call'))
+        self.assertEqual(self.app.route('POST', '/api/work/share', {}, {'text': '  '})[0], 400)
+
+    def test_the_three_chosen_each_morning(self):
+        w = self.app.work
+        a = w.capture('sde: review PRs'); b = w.capture('flo101: reply to Avneer')
+        self.o.once = {'picks': [{'id': b['id'], 'why': 'Avneer is waiting'}, {'id': a['id'], 'why': 'quick'}], 'note': 'Reply first.'}
+        lt = time.localtime()
+        six = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 6, 0, 0, 0, 0, -1))
+        w.clock = lambda: six
+        self.assertFalse(w.auto_three(), 'not before seven')
+        w.clock = lambda: six + 3 * 3600
+        self.assertTrue(w.auto_three())
+        self.assertEqual([x['id'] for x in w.three()], [b['id'], a['id']])
+        w.pick(a['id'], False); w.pick(b['id'], False)
+        self.assertFalse(w.auto_three(), 'once a day: what he takes off stays off')
+        self.assertIn('his PA', self.o.asked[-1][1]['messages'][1]['content'])
+
+
 class Memory(Base):
     def test_kept_and_found_again(self):
         s = self.app.store

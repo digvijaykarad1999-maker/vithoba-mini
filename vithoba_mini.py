@@ -6,6 +6,7 @@ One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the memory: every conversation (scrollable, kept), what you told it to remember, and your profile,
     in one file: ~/Vithoba/data/vithoba.db;
   * watches the house: which of your machines answer, every half minute;
+  * reads the mail (mail.py): new mail from the Mac's Mail app and what is shared from the iPhone, sorted by the brain;
   * keeps the work (7 TODAY, work.py): today's three, everything captured and filed under a venture, focus sessions
     and where the hours went, and an evening review written by the brain;
   * draws BUFFER: the original river road (buffer/, needs numpy), with Pune's weather and air (Open-Meteo) and the
@@ -36,6 +37,7 @@ import xml.etree.ElementTree as ET
 
 import river as RIVER
 import work as WORK
+import mail as MAIL
 import re
 import sqlite3
 import socket
@@ -50,7 +52,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-7.1'
+BUILD = 'MM-8'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -855,6 +857,7 @@ class App:
         self.outside = Outside(self.home, threaded=threaded)
         self.river = RIVER.River()
         self.work = WORK.Work(self.store, self.brain, threaded=threaded)
+        self.mail = MAIL.Mail(self.store, self.work, self.brain, self.home, threaded=threaded)
         self.started = now()
 
     def state(self):
@@ -963,6 +966,17 @@ class App:
                 w.stop()
             elif what == 'ventures':
                 w.set_ventures(body.get('ventures') or [])
+            elif what == 'share':                                  # from the iPhone's Share menu, or anything else
+                m = self.mail.share(body.get('text', ''), str(body.get('from') or 'iphone'))
+                return 200, {'ok': True, 'shared': m['id'], 'said': 'Vithoba has it; the brain is sorting it.'}
+            elif what == 'look':
+                threading.Thread(target=self.mail.look, daemon=True).start() if self.brain.threaded else self.mail.look()
+            elif what == 'openmail':
+                self.mail.open_in_mail(_int(body.get('id')))
+            elif what == 'mailon':
+                self.store.put('mail_on', bool(body.get('on')))
+            elif what == 'autothree':
+                self.store.put('auto_three', bool(body.get('on')))
             elif what == 'review':
                 j = w.review()
                 return 200, dict(w.state(), job=j.id, chat=j.chat)
