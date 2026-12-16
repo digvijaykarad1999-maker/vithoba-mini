@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""VITHOBA ON THE MAC MINI, build MM-6: the house brain and the deck in one.
+"""VITHOBA ON THE MAC MINI, build MM-7: the house brain and the deck in one.
 
 One program, nothing to install beyond macOS's own Python and Ollama. It
   * keeps the brain: asks Ollama on this Mac (the model you choose), with THINK HARDER when you want it;
   * keeps the memory: every conversation (scrollable, kept), what you told it to remember, and your profile,
     in one file: ~/Vithoba/data/vithoba.db;
   * watches the house: which of your machines answer, every half minute;
+  * keeps the work (7 TODAY, work.py): today's three, everything captured and filed under a venture, focus sessions
+    and where the hours went, and an evening review written by the brain;
   * draws BUFFER: the original river road (buffer/, needs numpy), with Pune's weather and air (Open-Meteo) and the
     headlines it always had (Indian politics, education policy, institutions);
   * serves the deck: the Vithoba page on http://127.0.0.1:7700, shown full screen on this Mac by Vithoba.app,
@@ -33,6 +35,7 @@ import email.utils
 import xml.etree.ElementTree as ET
 
 import river as RIVER
+import work as WORK
 import re
 import sqlite3
 import socket
@@ -47,7 +50,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-6'
+BUILD = 'MM-7'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -245,6 +248,33 @@ class Ollama:
                     seconds = (part.get('eval_duration') or 0) / 1e9
         return tokens, seconds
 
+    def once(self, model, messages, schema=None, timeout=300):
+        """One short answer, not streamed and without thinking aloud; with a schema, parsed as JSON."""
+        body = {'model': model, 'messages': messages, 'stream': False, 'think': False, 'keep_alive': -1,
+                'options': {'num_ctx': NUM_CTX, 'temperature': 0.2}}
+        if schema is not None:
+            body['format'] = schema
+        req = urllib.request.Request(self.base + '/api/chat', data=json.dumps(body).encode('utf-8'), method='POST',
+                                     headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                out = json.loads(r.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            said = (e.read(600) or b'').decode('utf-8', 'replace')
+            if e.code == 400 and 'think' in said:
+                body.pop('think')
+                req = urllib.request.Request(self.base + '/api/chat', data=json.dumps(body).encode('utf-8'), method='POST',
+                                             headers={'Content-Type': 'application/json'})
+                with urllib.request.urlopen(req, timeout=timeout) as r:
+                    out = json.loads(r.read().decode('utf-8'))
+            else:
+                raise RuntimeError(_said(said) or 'Ollama answered %d' % e.code)
+        text = ((out.get('message') or {}).get('content') or '').strip()
+        if schema is None:
+            return text
+        text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text)
+        return json.loads(text) if text else {}
+
     def warm(self, model):
         try:
             req = urllib.request.Request(self.base + '/api/generate', method='POST', headers={'Content-Type': 'application/json'},
@@ -293,6 +323,7 @@ class Brain:
         self.loaded = {}
         self.warming = False
         self.last_look = 0.0
+        self.hooks = []                    # more to tell it before every question (the work, from 7 TODAY)
 
     # which model
     def model(self):
@@ -327,7 +358,7 @@ class Brain:
         return 'idle' if self.model() in self.loaded else 'asleep'
 
     # what it is told before every question
-    def system(self):
+    def system(self, work=True):
         profile = (self.s.get('profile') or '').strip()
         mems = self.s.memories()
         lines = ["You are Vithoba, the house brain of Digvijay Karad's home in Pune: a private assistant running entirely on "
@@ -338,10 +369,18 @@ class Brain:
             lines.append('ABOUT HIM (his own words):\n' + profile[:6000])
         if mems:
             lines.append('WHAT HE ASKED YOU TO REMEMBER:\n' + '\n'.join('- ' + m['text'] for m in mems[-200:]))
+        for hook in (self.hooks if work else []):
+            try:
+                more = hook()
+            except Exception as e:
+                logging.warning('telling the brain: %s', e)
+                more = ''
+            if more:
+                lines.append(more)
         return '\n\n'.join(lines)
 
     # asking
-    def ask(self, text, chat=None, think=False, origin='deck'):
+    def ask(self, text, chat=None, think=False, origin='deck', context=''):
         text = (text or '').strip()
         if not text:
             raise ValueError('nothing was asked')
@@ -360,7 +399,7 @@ class Brain:
             job.saved = saved
             self.job = job
         history = [{'role': r['role'], 'content': r['text']} for r in self.s.messages(chat, HISTORY)]
-        messages = [{'role': 'system', 'content': self.system()}] + history
+        messages = [{'role': 'system', 'content': self.system() + (context or '')}] + history
         if self.threaded:
             threading.Thread(target=self._answer, args=(job, messages), daemon=True).start()
         else:
@@ -815,11 +854,12 @@ class App:
         self.apps = Apps(self.store, self.home)
         self.outside = Outside(self.home, threaded=threaded)
         self.river = RIVER.River()
+        self.work = WORK.Work(self.store, self.brain, threaded=threaded)
         self.started = now()
 
     def state(self):
         return {'build': BUILD, 'time': now(), 'brain': self.brain.state(), 'mac': mac_stats(), 'house': self.house.state(),
-                'up': round(now() - self.started)}
+                'up': round(now() - self.started), 'work': self.work.brief()}
 
     # every call the page makes: (method, path) -> function(query, body) -> (status, object)
     def route(self, method, path, query, body):
@@ -852,6 +892,8 @@ class App:
                     return 400, {'error': str(e)}
             if path == '/api/apps':
                 return 200, {'apps': self.apps.all(), 'pins': self.apps.pins()}
+            if path == '/api/work':
+                return 200, self.work.state()
             if path == '/api/models':
                 b.look(force=True)
                 return 200, {'installed': b.installed or [], 'model': b.model(), 'suggested': list(MODELS)}
@@ -896,7 +938,43 @@ class App:
                 return 200, {'pins': self.apps.set_pins(body.get('pins') or [])}
             if path == '/api/machines':
                 return 200, {'machines': self.house.set_machines(body.get('machines') or [])}
+            if path.startswith('/api/work/'):
+                return self.work_route(path[10:], body)
         return 404, {'error': 'no such thing'}
+
+
+    def work_route(self, what, body):
+        """7 TODAY: capture, file, pick, focus, the ventures, the review. Every answer is the whole work state."""
+        w = self.work
+        try:
+            if what == 'capture':
+                it = w.capture(body.get('text', ''), body.get('venture') or None, str(body.get('from') or 'deck'), bool(body.get('today')))
+                return 200, dict(w.state(), captured=it)
+            if what == 'item':
+                kw = {k: body[k] for k in ('venture', 'state', 'text') if k in body}
+                w.change(_int(body.get('id')), **kw)
+            elif what == 'pick':
+                w.pick(_int(body.get('id')), bool(body.get('on', True)))
+            elif what == 'suggest':
+                w.suggest()
+            elif what == 'focus':
+                w.start(str(body.get('venture', '')), body.get('minutes'), _int(body.get('item')) or 0)
+            elif what == 'stop':
+                w.stop()
+            elif what == 'ventures':
+                w.set_ventures(body.get('ventures') or [])
+            elif what == 'review':
+                j = w.review()
+                return 200, dict(w.state(), job=j.id, chat=j.chat)
+            else:
+                return 404, {'error': 'no such thing'}
+        except KeyError as e:
+            return 404, {'error': str(e).strip("'")}
+        except ValueError as e:
+            return 400, {'error': str(e)}
+        except RuntimeError as e:
+            return 409, {'error': str(e)}
+        return 200, w.state()
 
 
 def _int(v):

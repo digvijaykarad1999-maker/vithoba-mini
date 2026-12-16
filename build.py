@@ -1,9 +1,9 @@
 import base64, gzip, json, sys
 from pathlib import Path
-BUILD = 'MM-6'; SLUG = 'mm6'   # change both for each new build
+BUILD = 'MM-7'; SLUG = 'mm7'   # change both for each new build
 root = Path(__file__).parent
 files = {}
-for rel in ['vithoba_mini.py', 'river.py', 'test_vithoba_mini.py', 'deck/main.swift'] + \
+for rel in ['vithoba_mini.py', 'river.py', 'work.py', 'test_vithoba_mini.py', 'deck/main.swift'] + \
            [str(p.relative_to(root)) for p in sorted((root / 'buffer').glob('*.py'))] + \
            [str(p.relative_to(root)) for p in sorted((root / 'web').rglob('*')) if p.is_file()] + \
            [str(p.relative_to(root)) for p in sorted((root / 'icon' / 'Vithoba.iconset').glob('*.png'))]:

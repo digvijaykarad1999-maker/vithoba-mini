@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vithoba MM-6 on the Mac mini: the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
+"""Vithoba MM-7 on the Mac mini: 7 TODAY (capture and filing, today's three, focus, the week, the review), the memory, the brain against a stand-in Ollama (streaming, thinking aloud, a missing
 model, Ollama off, stopping), remembering, the house, who may open it, BUFFER (the original river engine, if numpy is here) and its weather, air and headlines (from canned answers, no network), and the page
 over real HTTP."""
 import json
@@ -48,6 +48,9 @@ class FakeOllama(BaseHTTPRequestHandler):
         if body.get('think') and S.no_think:
             return self._json(400, {'error': '"%s" does not support thinking' % body['model']})
         S.loaded.add(body['model'])
+        if body.get('stream') is False:                    # one short answer (filing, choosing the three)
+            said = S.once(body) if callable(S.once) else S.once
+            return self._json(200, {'message': {'role': 'assistant', 'content': said if isinstance(said, str) else json.dumps(said)}, 'done': True})
         self.send_response(200); self.send_header('Content-Type', 'application/x-ndjson'); self.end_headers()
         parts = []
         if body.get('think'):
@@ -67,6 +70,7 @@ class Stand:
         self.no_think = False
         self.delay = 0.0
         self.reply = ['Namaskar', ', Digvijay.', ' **Ready.**']
+        self.once = {'venture': 'UNSURE'}
         FakeOllama.S = self
         self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), FakeOllama)
         self.url = 'http://127.0.0.1:%d' % self.httpd.server_address[1]
@@ -84,6 +88,133 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         self.o.stop(); self.app.store.db.close(); self.tmp.cleanup()
+
+
+class Today(Base):
+    def test_capture_filed_by_words_by_you_and_by_the_brain(self):
+        w = self.app.work
+        self.assertEqual([v['name'] for v in w.ventures()], ['SDE', 'Vishanti Gurukul', 'flo101', 'Dimiverse'])
+        a = w.capture('Call the Dimiverse investors about the deck')
+        self.assertEqual((a['venture'], a['filed']), ('dimiverse', 'words'))
+        self.assertEqual(w.capture('flo101: fix onboarding copy')['venture'], 'flo101')
+        self.assertEqual(w.capture('send fees list to parents #gurukul')['venture'], 'vishanti')
+        self.assertEqual(w.capture('flo101 and dimiverse joint call')['venture'], '', 'two ventures named: the brain is asked (and here it is unsure)')
+        n = len(self.o.asked)
+        self.assertEqual(w.capture('Book the hall', venture='vishanti')['filed'], 'you')
+        self.assertEqual(len(self.o.asked), n, 'chosen by him: the brain is not asked')
+        self.o.once = {'venture': 'Vishanti Gurukul'}
+        b = w.capture('Plan the parents meeting for the new term')
+        self.assertEqual((b['venture'], b['filed']), ('vishanti', 'brain'))
+        path, body = self.o.asked[-1]
+        self.assertFalse(body['stream']); self.assertFalse(body['think'])
+        self.assertIn('UNSURE', json.dumps(body['format']), 'it may say it cannot tell')
+        self.assertIn('Dimiverse (startup, Delhi)', body['messages'][1]['content'])
+        self.o.once = {'venture': 'UNSURE'}
+        self.assertEqual(w.capture('buy a new kettle')['venture'], '', 'unsure stays unfiled')
+        self.o.once = 'not json at all'
+        self.assertEqual(w.capture('something odd')['venture'], '', 'a muddled answer leaves it unfiled')
+        self.o.models = []
+        self.assertEqual(w.capture('when the brain is away')['filed'], '', 'no brain: unfiled, nothing lost')
+        c = w.change(b['id'], venture='flo101')
+        self.assertEqual((c['venture'], c['filed']), ('flo101', 'you'))
+        self.assertRaises(ValueError, w.capture, '   ')
+        self.assertRaises(ValueError, w.change, b['id'], venture='nowhere')
+
+    def test_todays_three(self):
+        w = self.app.work
+        ids = [w.capture('thing %d sde' % i)['id'] for i in range(5)]
+        for i in ids[:3]:
+            w.pick(i)
+        self.assertRaises(ValueError, w.pick, ids[3])
+        self.assertEqual([x['id'] for x in w.three()], ids[:3])
+        w.change(ids[0], state='done')
+        self.assertEqual(len(w.three()), 3, 'a done one stays in the three for the day')
+        self.assertEqual([x['id'] for x in w.done_on(w.today())], [ids[0]])
+        w.pick(ids[1], False)
+        w.pick(ids[3])
+        self.assertEqual([x['id'] for x in w.three()], [ids[0], ids[2], ids[3]])
+        w.clock = lambda: time.time() + 86400
+        self.assertEqual(w.three(), [], 'a new day starts with none')
+        self.assertEqual(len(w.plate()), 4, 'the unfinished ones are still on the plate')
+
+    def test_the_brain_suggests_the_three(self):
+        w = self.app.work
+        a = w.capture('sde: review the pull requests'); b = w.capture('dimiverse: pitch deck v2')
+        c = w.capture('gurukul: timetable'); d = w.capture('flo101: hiring post')
+        w.pick(a['id']); w.change(a['id'], state='done'); w.pick(b['id'])
+        self.o.once = {'picks': [{'id': 999, 'why': 'not a real one'}, {'id': c['id'], 'why': 'quiet all week'},
+                                 {'id': d['id'], 'why': 'waiting on you'}, {'id': b['id'], 'why': 'extra'}], 'note': 'Start with the timetable.'}
+        self.assertTrue(w.suggest())
+        th = w.three()
+        self.assertEqual([x['id'] for x in th], [a['id'], c['id'], d['id']], 'the done one stays; two free slots filled; unknown ids ignored')
+        self.assertEqual(th[1]['why'], 'quiet all week')
+        self.assertEqual(w.said, 'Start with the timetable.')
+        self.assertIn('Choose 2 thing(s)', self.o.asked[-1][1]['messages'][1]['content'])
+        self.o.once = {'picks': [], 'note': ''}
+        w.suggest()
+        self.assertEqual(len(w.three()), 3, 'a useless answer changes nothing')
+        self.assertIn('did not choose', w.said)
+
+    def test_focus_and_the_week(self):
+        w = self.app.work
+        t = [time.time()]
+        w.clock = lambda: t[0]
+        self.assertRaises(ValueError, w.start, 'nowhere', 25)
+        self.assertRaises(ValueError, w.start, 'sde', 2)
+        w.start('flo101', 25)
+        t[0] += 10 * 60
+        self.assertEqual(w.brief()['focus']['name'], 'flo101')
+        self.assertEqual(w.brief()['focus']['left'], 15 * 60)
+        self.assertIn('focus session on flo101', self.app.brain.system(), 'the brain knows')
+        w.start('sde', 50)                                   # switching closes the first one
+        t[0] += 60 * 60                                      # and the second runs out by itself
+        self.assertIsNone(w.running())
+        self.assertEqual(w.brief()['finished']['minutes'], 50)
+        wk = {r['id']: r for r in w.week()['ventures']}
+        self.assertEqual((wk['flo101']['minutes'], wk['sde']['minutes'], wk['dimiverse']['minutes']), (10, 50, 0))
+        self.assertIn(w.week()['quiet'], ('vishanti', 'dimiverse'))
+        w.start('vishanti', 25); t[0] += 5 * 60; w.stop()
+        self.assertEqual({r['id']: r['minutes'] for r in w.week()['ventures']}['vishanti'], 5)
+        self.assertEqual(w.week()['quiet'], 'dimiverse')
+        t[0] += 8 * 86400
+        self.assertEqual(w.week()['total'], 0, 'a week later, a fresh week')
+
+    def test_ventures_change_and_the_review(self):
+        w = self.app.work
+        x = w.capture('dimiverse: cap table')
+        vs = w.ventures()
+        vs[0]['name'] = 'SDE (day job)'; vs = [v for v in vs if v['id'] != 'dimiverse'] + [{'name': 'Odysseus', 'words': 'odysseus, ody'}]
+        out = w.set_ventures(vs)
+        self.assertEqual([v['id'] for v in out], ['sde', 'vishanti', 'flo101', 'odysseus'])
+        self.assertEqual(out[3]['words'], ['odysseus', 'ody'])
+        self.assertEqual(w.item(x['id'])['venture'], '', 'a venture taken away leaves its things unfiled, not lost')
+        self.assertEqual(w.capture('ody: new map')['venture'], 'odysseus')
+        w.capture('flo101: fix the signup'); w.start('flo101', 25)
+        j = w.review()
+        self.assertTrue(j.done)
+        sysmsg = self.o.asked[-1][1]['messages'][0]['content']
+        self.assertIn('EVENING REVIEW', sysmsg); self.assertIn('flo101', sysmsg); self.assertIn('STILL ON HIS PLATE', sysmsg)
+        r = w.last_review()
+        self.assertEqual(r['text'], 'Namaskar, Digvijay. **Ready.**')
+        self.assertTrue(self.app.store.chat(r['chat'])['title'].startswith('Evening review'), 'kept in ASK')
+
+    def test_the_page_calls(self):
+        a = self.app
+        code, st = a.route('POST', '/api/work/capture', {}, {'text': 'flo101 investor update', 'today': True})
+        self.assertEqual(code, 200); self.assertEqual(st['captured']['venture'], 'flo101'); self.assertEqual(len(st['three']), 1)
+        iid = st['captured']['id']
+        self.assertEqual(a.route('POST', '/api/work/item', {}, {'id': iid, 'state': 'done'})[1]['three'][0]['state'], 'done')
+        self.assertEqual(a.route('POST', '/api/work/item', {}, {'id': 12345, 'state': 'done'})[0], 404)
+        self.assertEqual(a.route('POST', '/api/work/focus', {}, {'venture': 'sde', 'minutes': 50})[1]['focus']['name'], 'SDE')
+        self.assertEqual(a.route('GET', '/api/state', {}, {})[1]['work']['focus']['planned'], 50)
+        self.assertIsNone(a.route('POST', '/api/work/stop', {}, {})[1]['focus'])
+        self.assertEqual(a.route('POST', '/api/work/focus', {}, {'venture': 'sde', 'minutes': 'x'})[0], 400)
+        self.assertEqual(a.route('POST', '/api/work/pick', {}, {'id': iid, 'on': False})[1]['three'], [])
+        self.assertEqual(a.route('POST', '/api/work/review', {}, {})[0], 200)
+        self.assertEqual(a.route('POST', '/api/work/nothing', {}, {})[0], 404)
+        g = a.route('GET', '/api/work', {}, {})[1]
+        for k in ('ventures', 'three', 'plate', 'done', 'week', 'review', 'lengths', 'suggesting'):
+            self.assertIn(k, g)
 
 
 class Memory(Base):

@@ -180,7 +180,7 @@ def install():
                 shutil.rmtree(PREVIOUS)
             APP_DIR.rename(PREVIOUS)
         APP_DIR.mkdir(parents=True)
-        for name in ('vithoba_mini.py', 'river.py', 'test_vithoba_mini.py', 'web', 'buffer', 'BUILD'):
+        for name in ('vithoba_mini.py', 'river.py', 'work.py', 'test_vithoba_mini.py', 'web', 'buffer', 'BUILD'):
             src = stage / name
             if src.is_dir():
                 shutil.copytree(str(src), str(APP_DIR / name))
