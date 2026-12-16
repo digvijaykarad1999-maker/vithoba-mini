@@ -503,6 +503,10 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 #tv-now { grid-template-columns: 1.45fr 1fr; }
 #tv-plate, #tv-mail { grid-template-columns: 1fr; }
 #tv-week { grid-template-columns: 1fr 1.2fr; }
+.slackrow { margin-top: calc(var(--u) * .9); display: grid; grid-template-columns: auto 1fr; gap: calc(var(--u) * 1.2); align-items: center; }
+.slackrow .capt { margin: 0; }
+.actrow { margin-top: calc(var(--u) * .6); }
+.slackrow small.bad { color: var(--saffron); }
 #tv-docket { grid-template-columns: 1fr; }
 #today #tv-now .slots { height: auto; flex: 1; min-height: 0; margin-top: calc(var(--u) * 1); gap: calc(var(--u) * .9); }
 #today #tv-now .slot { padding: calc(var(--u) * .9) calc(var(--u) * 1.1); }
@@ -647,7 +651,7 @@ textarea.docket { flex: 1; min-height: 0; margin-top: calc(var(--u) * .8); paddi
           <div class="tools"><button class="btn" id="rename">RENAME</button><button class="btn warn" id="delchat">DELETE</button></div></div>
         <div class="log scroll" id="log"></div>
         <div class="compose">
-          <textarea id="q" rows="2" placeholder="Ask Vithoba anything. Start with “remember that…” to keep something for good."></textarea>
+          <textarea id="q" rows="2" placeholder="Ask about anything: it looks in your mail, Slack, docket and plate. “mail Vinayak …” writes a draft; “remember that…” keeps a thing for good."></textarea>
           <div class="go"><button class="btn" id="think" title="Let it reason before answering: slower, more careful">THINK HARDER</button>
             <button class="btn big" id="send">ASK</button></div>
           <div class="hint" id="hint">ENTER ASKS · SHIFT + ENTER FOR A NEW LINE · ESC LEAVES THE BOX</div>
@@ -750,7 +754,9 @@ textarea.docket { flex: 1; min-height: 0; margin-top: calc(var(--u) * .8); paddi
       <div class="tview" id="tv-mail">
         <div class="box card"><div class="revh"><div class="lbl pix">FROM YOUR MAIL<small id="mailn"></small></div><button class="btn" id="mailgo" title="Look in Mail now">READ NOW</button></div>
           <div class="drafts" id="draftl"></div>
-          <div class="mails well" id="mails"></div></div>
+          <div class="mails well" id="mails"></div>
+          <div class="slackrow"><div class="lbl pix">SLACK<small id="slackn">read only · Vithoba never posts</small></div>
+            <div class="capt"><input id="slackkey" type="password" autocomplete="off" placeholder="paste your Slack key here (it starts with xoxp-)"><button class="btn" id="slackgo">SAVE KEY</button></div></div></div>
       </div>
       <div class="tview" id="tv-week">
         <div class="box card"><div class="lbl pix">THE WEEK<small id="wkn">where the hours went</small></div>
@@ -955,7 +961,9 @@ async function loadChats() {
 function welcome() {
   const w = el('div', 'welcome');
   w.append(el('div', 'h pix', 'ASK VITHOBA'));
-  w.append(el('div', null, 'Everything runs on this Mac mini; nothing leaves the house. Every conversation is kept on the left. ' +
+  w.append(el('div', null, 'Ask about anything in your work: Vithoba looks in your mail, your Slack, the docket and your plate for it. ' +
+    'Say “mail Vinayak …” or “remind me to …” and it writes the draft or the task; nothing is sent until you press SEND. ' +
+    'Everything runs on this Mac mini; nothing leaves the house. Every conversation is kept on the left. ' +
     'Start with “remember that…” and it keeps that for good (page 3 shows what it knows). THINK HARDER lets it reason before answering: slower, more careful.'));
   return w;
 }
@@ -966,6 +974,11 @@ function msgEl(m) {
   const body = el('div', 'body');
   if (m.role === 'user') body.textContent = m.text; else body.innerHTML = md(m.text);
   d.append(body);
+  if (m.role === 'assistant' && (m.origin || '').startsWith('act:draft:')) {   // MM-11: a draft written from ASK
+    const id = +m.origin.slice(10), b = el('button', 'btn big', 'OPEN THE DRAFT');
+    b.title = 'Read it, change anything, and send it yourself'; b.onclick = async () => { await loadWork(); showDraft(id); };
+    const row = el('div', 'actrow'); row.append(b); d.append(row);
+  }
   if (m.role === 'assistant') {
     const err = (m.origin || '').startsWith('error: ') ? m.origin.slice(7) : '';
     const meta = el('div', 'meta' + (err ? ' err' : ''), err ? 'NOT ANSWERED: ' + err : (m.model || '') + (m.seconds ? ' · ' + m.seconds + ' s' : '') + (m.tokens && m.seconds ? ' · ' + m.tokens + ' tokens' : ''));
@@ -1457,7 +1470,18 @@ function ordTick() {                       // MM-10.4: how long it has been work
   t.textContent = ' · ' + (A.stage || 'working') + ' · ' + secs + ' s' + (M.busy && M.sorting ? ' (the brain is also sorting mail)' : '') + (secs > 60 ? ' · it can take up to 2½ minutes' : '');
 }
 setInterval(ordTick, 1000);
+function renderSlack() {                   // MM-11: Slack, read only
+  const L = W7 && W7.act && W7.act.slack; if (!L) return;
+  const n = $('slackn');
+  n.className = L.why ? 'bad' : '';
+  n.textContent = L.why ? L.why : !L.on ? 'read only · Vithoba never posts · not connected yet'
+    : 'read only · ' + (L.team ? L.team + ' · ' : '') + (L.busy ? 'reading now…' : L.last ? L.count + (L.count === 1 ? ' message' : ' messages') + ' · looked ' + ago(Date.now() / 1000 + skew - L.last) : 'connected, first look soon');
+  $('slackkey').placeholder = L.on ? 'connected (' + L.key + ') · paste a new key to replace it' : 'paste your Slack key here (it starts with xoxp-)';
+}
+$('slackgo').onclick = async () => { const k = $('slackkey').value.trim(); if (!k) return; const r = await work('slackkey', { key: k }); if (r) $('slackkey').value = ''; };
+$('slackkey').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('slackgo').onclick(); } });
 function renderAct() {
+  renderSlack();
   const A = W7 && W7.act; if (!A) return;
   const o = A.order || {};
   const key = JSON.stringify([A.advice, A.advising, A.doing, A.said, A.stage, o, A.drafts.map(d => [d.id, d.state, d.why])]);

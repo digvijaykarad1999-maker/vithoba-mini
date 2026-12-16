@@ -324,6 +324,54 @@ class Acting(Base):
         self.assertTrue(s.rstrip().split('\n')[-1].startswith('It is now'), 'the time comes last so the rest stays cached')
         self.assertLess(s.find('THE DOCKET'), max(s.find('HIS WORK'), len(s)))
 
+    def test_one_place_to_ask_sees_mail_and_slack_and_drafts(self):
+        a, b, st = self.app.act, self.app.brain, self.app.store
+        st._w("INSERT INTO archive(mid, sender, subject, at, body) VALUES('<a1>', 'Suhrud <suhrud@mitsde.com>', 'LSC onboarding SOP v1.1', ?, 'The partner signs the MOU before ERP access.')", (time.time() - 86400,))
+        calls, t = [], time.time()
+        said = {'D1': [{'ts': '%.6f' % (t - 600), 'user': 'UV', 'text': 'Need your nod on the Gurukul franchise MOU today'}],
+                'C1': [{'ts': '%.6f' % (t - 900), 'user': 'UV', 'text': '<@UME> GEMS benchmark deck is up &amp; ready'},
+                       {'ts': '%.6f' % (t - 800), 'subtype': 'channel_join', 'user': 'UV', 'text': 'joined'}]}
+        def fake(method, params, token):
+            calls.append(method)
+            if method == 'auth.test':
+                return {'ok': True, 'user_id': 'UME', 'team': 'MIT'}
+            if method == 'users.list':
+                return {'ok': True, 'members': [{'id': 'UV', 'profile': {'real_name': 'Vinayak Kshirsagar'}}, {'id': 'UME', 'name': 'digvijay'}]}
+            if method == 'users.conversations':
+                return {'ok': True, 'channels': [{'id': 'D1', 'is_im': True, 'user': 'UV'}, {'id': 'C1', 'name': 'vgws-franchise'}]}
+            if method == 'conversations.history':
+                ms = said[params['channel']]
+                return {'ok': True, 'messages': [m for m in ms if float(m['ts']) > float(params['oldest'])]}
+            raise AssertionError(method)
+        sl = self.app.slack
+        sl.fetch, sl.gap = fake, 0
+        with self.assertRaises(ValueError):
+            sl.set_token('my password')
+        sl.set_token('xoxp-123-abc')
+        self.assertEqual(sl.state()['count'], 2); self.assertEqual(sl.state()['team'], 'MIT')
+        self.assertTrue(set(calls) <= {'auth.test', 'users.list', 'users.conversations', 'conversations.history'})
+        import slack as SL
+        with self.assertRaises(SL.NotAllowed):
+            SL._fetch('chat.postMessage', {}, 'xoxp-1')
+        self.assertEqual(sl.look(), 0, 'nothing twice')
+        self.assertIn('@digvijay GEMS benchmark deck is up & ready', [r['text'] for r in sl.to_him()])
+        # a question: the brain gets the mail, past mail and Slack that bear on it
+        self.o.reply = ['Suhrud sent v1.1.']
+        j = b.ask('what did Suhrud say about the LSC onboarding?')
+        content = self.o.asked[-1][1]['messages'][-1]['content']
+        self.assertIn('LSC onboarding SOP v1.1', content); self.assertIn('SLACK TO HIM', content)
+        self.assertEqual(b.s.messages(j.chat, 10)[0]['text'], 'what did Suhrud say about the LSC onboarding?', 'what is kept is only his words')
+        b.ask('anything on the franchise?', chat=j.chat)
+        self.assertIn('Need your nod on the Gurukul franchise MOU', self.o.asked[-1][1]['messages'][-1]['content'])
+        # an order: a draft, shown in the conversation; nothing sent
+        self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Vinayak Kshirsagar', 'to': '',
+                       'cc': [], 'subject': 'Franchise MOU', 'body': 'Go ahead. Digvijay'}
+        j2 = b.ask('mail Vinayak that the franchise MOU is a go')
+        last = b.s.messages(j2.chat, 10)[-1]
+        self.assertTrue(last['origin'].startswith('act:draft:')); self.assertIn('Nothing is sent', last['text'])
+        self.assertEqual(a.draft(int(last['origin'][10:]))['to_addr'], 'vinayak.k@mitskillsindia.edu.in')
+        self.assertEqual(self.sent, [])
+
     def test_unknown_people_open_in_mail_and_discard(self):
         a = self.app.act
         self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Ramesh', 'to': 'ramesh@x.com', 'cc': [],

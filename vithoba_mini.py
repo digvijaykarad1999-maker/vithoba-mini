@@ -40,6 +40,7 @@ import river as RIVER
 import work as WORK
 import mail as MAIL
 import act as ACT
+import slack as SLACK
 import re
 import sqlite3
 import socket
@@ -54,7 +55,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-10.4'
+BUILD = 'MM-11'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -404,6 +405,15 @@ class Brain:
             self.job = job
         history = [{'role': r['role'], 'content': r['text']} for r in self.s.messages(chat, HISTORY)]
         messages = [{'role': 'system', 'content': self.system() + (context or '')}] + history
+        doer = getattr(self, 'doer', None)                        # MM-11: the one place to ask sees and does everything
+        if doer is not None and doer.is_order(text):
+            job.act = doer
+        elif doer is not None and messages[-1]['role'] == 'user':
+            found = doer.lookup(text)
+            if found:
+                messages[-1] = {'role': 'user', 'content': text + '\n\n---\nWHAT VITHOBA FOUND IN HIS MAIL, SLACK AND PLATE FOR THIS '
+                                '(use it if it helps; say where something comes from; you cannot send anything, but if he wants a mail '
+                                'written, tell him to say "mail <name> ..." and you will draft it):\n' + found}
         if self.threaded:
             threading.Thread(target=self._answer, args=(job, messages), daemon=True).start()
         else:
@@ -419,6 +429,19 @@ class Brain:
             else:
                 job.say += piece
             job.pieces += 1
+        if getattr(job, 'act', None) is not None:               # MM-11: something to do, not to answer: a draft or a task
+            try:
+                job.first = now()
+                res = job.act.do_now(job.q)
+                job.say = res.get('answer') or 'Done.'
+                self.s.add(job.chat, 'assistant', job.say, model=job.model, seconds=round(now() - job.started, 1),
+                           origin='act:draft:%d' % res['draft'] if res.get('draft') else 'act')
+            except Exception as e:
+                job.error = str(e)[:200]
+                self.s.add(job.chat, 'assistant', '', model=job.model, origin='error: ' + job.error)
+            finally:
+                job.done = True
+            return
         try:
             tokens, secs = self.o.stream(job.model, messages, job.think, emit, job.stop)
             job.rate = tokens / secs if secs else 0.0
@@ -852,6 +875,7 @@ def allowed(ip):
 class App:
     def __init__(self, home=HOME, ollama=None, threaded=True):
         self.home = Path(home)
+        self.threaded = threaded
         self.store = Store(self.home / 'data' / 'vithoba.db')
         self.brain = Brain(self.store, ollama or Ollama(), threaded=threaded)
         self.house = House(self.store, threaded=threaded)
@@ -861,6 +885,9 @@ class App:
         self.work = WORK.Work(self.store, self.brain, threaded=threaded)
         self.mail = MAIL.Mail(self.store, self.work, self.brain, self.home, threaded=threaded)
         self.act = ACT.Act(self.store, self.work, self.mail, self.brain, self.home, threaded=threaded)
+        self.slack = SLACK.Slack(self.store, threaded=threaded)            # MM-11: Slack, read only
+        self.act.slack = self.slack
+        self.brain.doer = self.act
         self.started = now()
 
     def state(self):
@@ -996,6 +1023,10 @@ class App:
                 self.act.order(body.get('text', ''))
             elif what == 'stopwait':                               # MM-10.4: he stops waiting for it
                 self.act.stop_waiting()
+            elif what == 'slackkey':                               # MM-11: his read-only Slack key
+                self.slack.set_token(body.get('key', ''))
+            elif what == 'slacklook':
+                (threading.Thread(target=self.slack.look, daemon=True).start() if self.threaded else self.slack.look())
             elif what == 'draft':
                 kw = {k: body[k] for k in ('to_addr', 'cc', 'subject', 'body', 'sender') if k in body}
                 self.act.edit(_int(body.get('id')), **kw)

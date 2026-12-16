@@ -31,6 +31,12 @@ ORDER_WAIT = 150                     # seconds he waits at most for TELL VITHOBA
 DOCKET_MAX = 20000                   # characters of the docket told to the brain
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 KINDS = ('mail', 'task', 'answer')
+ORDER = re.compile(r"^\s*(please\s+|can you\s+|could you\s+)?(mail|e-?mail|write (a )?(mail|note|email|message) to|write to|reply to|"
+                   r"draft|send (a )?(mail|email|note)|remind me|add|put|note down|make a task|plate)\b", re.I)
+STOP = set('about after again also and any are ask but can could did does for from get give had has have her him his how into '
+           'its just let like make many more most much need not now off one our out over please said say see she should some '
+           'than that the their them then there these they this those tell than was were what when where which while who why '
+           'will with would you your mail email today week what\'s whats there\'s'.split())
 CIRCLE = ['mitindia.com', 'mitacsc.ac.in', 'mitpune.com', 'mitaoe.ac.in', 'mitu.edu.in', 'mitgurukul.com', 'mitid.edu.in',
           'mitsde.com', 'avantika.edu.in', 'paashh.com', 'dimiverse.com']
 
@@ -116,6 +122,7 @@ class Act:
         self.accts, self.accts_at = [], 0.0
         self.advising, self.doing, self.said = False, False, ''
         self.turn, self.stage = 0, ''
+        self.slack = None                                   # MM-11: set by the app
         with store.lock, store.db:
             store.db.executescript('''
                 CREATE TABLE IF NOT EXISTS drafts (id INTEGER PRIMARY KEY, asked TEXT DEFAULT '', to_addr TEXT DEFAULT '',
@@ -239,12 +246,15 @@ class Act:
         th = self.w.three()
         mails = self.s._q("SELECT sender, subject, summary, due, kind FROM mail WHERE kind IN ('task','read') AND at>? ORDER BY at DESC LIMIT 15",
                           (self.clock() - 7 * 86400,))
+        sl = self.slack.to_him() if self.slack is not None else []
+        slack = ('\nSLACK TO HIM (last two days):\n' + '\n'.join('- %s · %s: %s' % (r['chname'], r['who'], ' '.join(r['text'].split())[:200])
+                                                               for r in sl)) if sl else ''
         return ('TODAY: %s\nTODAY\'S THREE:\n%s\nHIS PLATE:\n%s\nMAIL THAT NEEDS HIM (last week):\n%s' % (
             time.strftime('%A %d %B %Y, %H:%M', time.localtime(self.clock())),
             '\n'.join('- %s [%s]%s' % (x['text'], vs.get(x['venture'], 'unfiled'), ' (done)' if x['state'] == 'done' else '') for x in th) or '- none chosen',
             '\n'.join('- %s [%s]%s' % (i['text'], vs.get(i['venture'], 'unfiled'), ', DUE ' + i['due'] if i.get('due') else '') for i in plate) or '- empty',
             '\n'.join('- %s: %s (%s)%s' % (MAIL._sender_name(r['sender']), r['subject'][:90], r['summary'][:120], ', DUE ' + r['due'] if r['due'] else '')
-                      for r in mails) or '- none'))
+                      for r in mails) or '- none')) + slack
 
     def _ask(self, ask, schema, timeout=300):
         return self.b.o.once(self.b.model(), [{'role': 'system', 'content': self.b.system(work=True)}, {'role': 'user', 'content': ask}],
@@ -410,6 +420,61 @@ class Act:
                 return a['addresses'][0]
         return ''
 
+    # ------------------------------------------------------------ MM-11: one place to ask
+    def is_order(self, text):
+        return bool(ORDER.match(text or ''))
+
+    def do_now(self, text):
+        """TELL VITHOBA from the main ASK: the same, but he waits in the conversation instead."""
+        text = ' '.join(str(text or '').split())
+        if self.doing:
+            return {'answer': 'Vithoba is still on the last thing you told it. Ask again in a moment.', 'draft': 0, 'kind': 'answer'}
+        self.doing, self.said = True, ''
+        self.turn += 1
+        self.stage = 'the brain is writing'
+        self.s.put('order', {'text': text, 'at': self.clock(), 'answer': '', 'kind': '', 'draft': 0, 'item': 0, 'busy': True})
+        self._order(text, self.turn)
+        return self.s.get('order') or {}
+
+    def lookup(self, text):
+        """What the house knows that bears on a question: the mail, past mail, Slack and the plate, found by its words.
+        Told to the brain with the question only (not kept), so the conversation stays short."""
+        words = [w for w in re.findall(r"[a-z0-9@.]{3,}", (text or '').lower()) if w not in STOP and len(w.strip('.')) >= 3]
+        words = list(dict.fromkeys(w.strip('.') for w in words))[:12]
+        parts = []
+        try:
+            if words:
+                rows = self.s._q('SELECT sender, subject, at, summary, body FROM mail WHERE kind!=? ORDER BY at DESC LIMIT 1500', ('ignore',))
+                rows += self.s._q('SELECT sender, subject, at, "" AS summary, body FROM archive ORDER BY at DESC LIMIT 3000')
+                scored = []
+                for r in rows:
+                    hay = ' '.join(str(r[k] or '') for k in ('sender', 'subject', 'summary', 'body')).lower()
+                    k = sum(1 for w in words if w in hay)
+                    if k:
+                        scored.append((k, r['at'] or 0, r))
+                scored.sort(key=lambda x: (-x[0], -x[1]))
+                seen, found = set(), []
+                for _, _, r in scored:
+                    key = (r['sender'], r['subject'])
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    found.append('- %s · %s · %s: %s' % (time.strftime('%d %b', time.localtime(r['at'] or 0)), MAIL._sender_name(r['sender']),
+                                                         r['subject'][:100], (r['summary'] or ' '.join((r['body'] or '').split()))[:400]))
+                    if len(found) >= 8:
+                        break
+                if found:
+                    parts.append('MAIL THAT MENTIONS THIS (newest and closest first):\n' + '\n'.join(found))
+                if self.slack is not None:
+                    sl = self.slack.search(words)
+                    if sl:
+                        parts.append('SLACK THAT MENTIONS THIS:\n' + '\n'.join('- %s · %s · %s: %s' % (
+                            time.strftime('%d %b', time.localtime(r['at'])), r['chname'], r['who'], ' '.join(r['text'].split())[:400]) for r in sl))
+            parts.append(self._picture())
+        except Exception as e:
+            logging.warning('looking it up: %s', e)
+        return '\n\n'.join(parts)
+
     # ------------------------------------------------------------ drafts
     def drafts(self, every=False):
         return self.s._q("SELECT * FROM drafts %s ORDER BY id DESC LIMIT 20" % ('' if every else "WHERE state='draft'"))
@@ -478,4 +543,5 @@ class Act:
         o = self.s.get('order') or {}
         return {'docket': self.docket(), 'advice': self.advice(), 'advising': self.advising, 'doing': self.doing, 'said': self.said,
                 'stage': self.stage if self.doing else '',
-                'order': o, 'drafts': self.drafts(), 'accounts': self.accts}
+                'order': o, 'drafts': self.drafts(), 'accounts': self.accts,
+                'slack': self.slack.state() if self.slack is not None else None}
