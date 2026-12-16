@@ -54,7 +54,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-10.3'
+BUILD = 'MM-10.4'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -367,8 +367,7 @@ class Brain:
         mems = self.s.memories()
         lines = ["You are Vithoba, the house brain of Digvijay Karad's home in Pune: a private assistant running entirely on "
                  "his Mac mini, with no internet access. Answer plainly and warmly, in clear prose; be direct, say so when you "
-                 "do not know, and never invent facts about him. Use what you are told below.",
-                 'It is now %s.' % time.strftime('%A %d %B %Y, %H:%M')]
+                 "do not know, and never invent facts about him. Use what you are told below."]
         if profile:
             lines.append('ABOUT HIM (his own words):\n' + profile[:6000])
         if mems:
@@ -381,6 +380,7 @@ class Brain:
                 more = ''
             if more:
                 lines.append(more)
+        lines.append('It is now %s.' % time.strftime('%A %d %B %Y, %H:%M'))   # last: what comes before it stays the same, so the brain need not read it again
         return '\n\n'.join(lines)
 
     # asking
@@ -994,6 +994,8 @@ class App:
                 self.act.take(_int(body.get('n')), 'do' if body.get('how') == 'do' else 'plate')
             elif what == 'order':                                  # MM-10: he tells Vithoba to do something
                 self.act.order(body.get('text', ''))
+            elif what == 'stopwait':                               # MM-10.4: he stops waiting for it
+                self.act.stop_waiting()
             elif what == 'draft':
                 kw = {k: body[k] for k in ('to_addr', 'cc', 'subject', 'body', 'sender') if k in body}
                 self.act.edit(_int(body.get('id')), **kw)

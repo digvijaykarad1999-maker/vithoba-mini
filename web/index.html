@@ -1450,14 +1450,26 @@ function tCounts() {
 
 // ---------------------------------------------------------------- MM-10: tell Vithoba, its suggestions, the drafts, the docket
 let actKey = '', openDraft = 0, seenDraft = +(localStorage.getItem('vithoba.seendraft') || 0), docDirty = false;
+function ordTick() {                       // MM-10.4: how long it has been working, and on what, every second
+  const t = $('ordtick'), A = W7 && W7.act; if (!t || !A || !A.doing) return;
+  const o = A.order || {}, secs = Math.max(0, Math.round(Date.now() / 1000 + skew - (o.at || 0)));
+  const M = W7.mail || {};
+  t.textContent = ' · ' + (A.stage || 'working') + ' · ' + secs + ' s' + (M.busy && M.sorting ? ' (the brain is also sorting mail)' : '') + (secs > 60 ? ' · it can take up to 2½ minutes' : '');
+}
+setInterval(ordTick, 1000);
 function renderAct() {
   const A = W7 && W7.act; if (!A) return;
   const o = A.order || {};
-  const key = JSON.stringify([A.advice, A.advising, A.doing, A.said, o, A.drafts.map(d => [d.id, d.state, d.why])]);
+  const key = JSON.stringify([A.advice, A.advising, A.doing, A.said, A.stage, o, A.drafts.map(d => [d.id, d.state, d.why])]);
   if (key !== actKey) {
     actKey = key;
     const oa = $('ordans'); oa.className = 'ordans' + (A.doing ? ' busy' : '');
-    oa.replaceChildren(document.createTextNode(A.doing ? 'Vithoba is on it: “' + (o.text || '') + '”…' : (o.answer || '')));
+    oa.replaceChildren(document.createTextNode(A.doing ? 'Vithoba is on it: “' + (o.text || '') + '”' : (o.answer || '')));
+    if (A.doing) {
+      const t = el('span', 'ordtick'); t.id = 'ordtick'; oa.append(t);
+      const st = el('a', '', 'STOP WAITING'); st.title = 'Give up on this one; nothing is sent'; st.onclick = () => work('stopwait', {}); oa.append(document.createTextNode(' · '), st);
+      ordTick();
+    }
     if (!A.doing && o.draft && A.drafts.some(d => d.id === o.draft)) { const a = el('a', '', ' OPEN THE DRAFT'); a.onclick = () => showDraft(o.draft); oa.append(a); }
     const box = $('ideas'); box.replaceChildren();
     const ad = A.advice || { ideas: [] };

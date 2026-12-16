@@ -461,6 +461,7 @@ class Mail:
             'summary': {'type': 'string'},
             'tasks': {'type': 'array', 'items': {'type': 'string'}},
             'look': {'type': 'array', 'items': {'type': 'string'}}}}
+        self._he_first()
         try:
             out = self.b.o.once(self.b.model(), [{'role': 'system', 'content': self.b.system(work=False)}, {'role': 'user', 'content': ask}], schema)
         except Exception as e:
@@ -498,6 +499,12 @@ class Mail:
                   (kind, vid, str(out.get('summary', ''))[:240], json.dumps(look), 'sorted', self.clock(), due, mid))
         if self.why.startswith('the brain'):
             self.why = ''
+
+    def _he_first(self, most=180):
+        """MM-10.4: when he has told Vithoba to do something, the brain is his first; sorting mail waits (3 minutes at most)."""
+        act, t = getattr(self.w, 'act', None), time.time()
+        while act is not None and act.doing and time.time() - t < most:
+            time.sleep(1)
 
     def retry(self):
         ids = [m['id'] for m in self.s._q("SELECT id FROM mail WHERE state='new' ORDER BY at DESC LIMIT 200")]

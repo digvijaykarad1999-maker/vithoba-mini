@@ -305,6 +305,25 @@ class Acting(Base):
         a.order('mail that mitindia address')
         self.assertEqual(a.draft(a.state()['order']['draft'])['to_addr'], '', 'never the address that is not his')
 
+    def test_a_slow_brain_never_leaves_him_waiting_forever(self):
+        import act as A
+        a = self.app.act
+        a._accounts = lambda: (_ for _ in ()).throw(TimeoutError('Mail is busy'))
+        a.accts, a.accts_at = [], 0
+        def slow(*x, **k):
+            raise TimeoutError('timed out')
+        a._ask = slow
+        a.order('mail myself saying hi')
+        o = a.state()['order']
+        self.assertFalse(o['busy']); self.assertIn('took longer than %d s' % A.ORDER_WAIT, o['answer'])
+        self.assertFalse(a.state()['doing'])
+        a.doing, a.turn = True, 7                                # he stops waiting: the bar is his again at once
+        self.app.route('POST', '/api/work/stopwait', {}, {})
+        self.assertFalse(a.doing); self.assertIn('Stopped waiting', a.state()['order']['answer'])
+        s = self.app.brain.system()
+        self.assertTrue(s.rstrip().split('\n')[-1].startswith('It is now'), 'the time comes last so the rest stays cached')
+        self.assertLess(s.find('THE DOCKET'), max(s.find('HIS WORK'), len(s)))
+
     def test_unknown_people_open_in_mail_and_discard(self):
         a = self.app.act
         self.o.once = {'kind': 'mail', 'answer': '', 'task': '', 'venture': 'NONE', 'to_name': 'Ramesh', 'to': 'ramesh@x.com', 'cc': [],

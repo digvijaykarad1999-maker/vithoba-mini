@@ -27,6 +27,7 @@ import mail as MAIL
 OWN = ['digvijaykarad1999@gmail.com', 'digvijay@wariart.com']            # his only two addresses (he said, 16 Dec)
 NOT_HIS = {'digvijay.karad@mitindia.com'}                                 # made for him but not his: never write to it
 SELF = {'me', 'myself', 'self', 'digvijay', 'digvijay karad', 'him', 'himself'}
+ORDER_WAIT = 150                     # seconds he waits at most for TELL VITHOBA
 DOCKET_MAX = 20000                   # characters of the docket told to the brain
 ADDR = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
 KINDS = ('mail', 'task', 'answer')
@@ -114,6 +115,7 @@ class Act:
         self._accounts = accounts or (lambda: _accounts_mail_app(self.home))
         self.accts, self.accts_at = [], 0.0
         self.advising, self.doing, self.said = False, False, ''
+        self.turn, self.stage = 0, ''
         with store.lock, store.db:
             store.db.executescript('''
                 CREATE TABLE IF NOT EXISTS drafts (id INTEGER PRIMARY KEY, asked TEXT DEFAULT '', to_addr TEXT DEFAULT '',
@@ -130,7 +132,7 @@ class Act:
                 mail.set_circle(have + add)
                 store.put('circle_offered', (store.get('circle_offered') or []) + add)   # what he takes off stays off
         work.act = self
-        brain.hooks.append(self.context)
+        brain.hooks.insert(0, self.context)              # first: the docket rarely changes, so the brain keeps it read (prompt cache)
 
     # ------------------------------------------------------------ the docket
     def _seed(self):
@@ -244,8 +246,9 @@ class Act:
             '\n'.join('- %s: %s (%s)%s' % (MAIL._sender_name(r['sender']), r['subject'][:90], r['summary'][:120], ', DUE ' + r['due'] if r['due'] else '')
                       for r in mails) or '- none'))
 
-    def _ask(self, ask, schema):
-        return self.b.o.once(self.b.model(), [{'role': 'system', 'content': self.b.system(work=True)}, {'role': 'user', 'content': ask}], schema)
+    def _ask(self, ask, schema, timeout=300):
+        return self.b.o.once(self.b.model(), [{'role': 'system', 'content': self.b.system(work=True)}, {'role': 'user', 'content': ask}],
+                             schema, timeout=timeout)
 
     # ------------------------------------------------------------ suggestions
     def advise(self):
@@ -319,14 +322,34 @@ class Act:
         if self.doing:
             raise RuntimeError('still on the last one')
         self.doing, self.said = True, ''
+        self.turn += 1
+        self.stage = 'reading what you said'
         self.s.put('order', {'text': text, 'at': self.clock(), 'answer': '', 'kind': '', 'draft': 0, 'item': 0, 'busy': True})
-        (threading.Thread(target=self._order, args=(text,), daemon=True).start() if self.threaded else self._order(text))
+        (threading.Thread(target=self._order, args=(text, self.turn), daemon=True).start() if self.threaded else self._order(text, self.turn))
         return self.s.get('order')
 
-    def _order(self, text):
+    def stop_waiting(self):
+        """He gave up waiting: free the bar now; whatever the brain says later is let go."""
+        if self.doing:
+            self.turn += 1
+            self.doing, self.stage = False, ''
+            o = self.s.get('order') or {}
+            o.update(busy=False, answer='Stopped waiting. Ask again when you like.')
+            self.s.put('order', o)
+
+    def _accounts_soon(self):
+        """The Mail app's accounts, without ever making him wait: what is known now; a fresh look in the background."""
+        if not self.accts or self.clock() - self.accts_at > 3600:
+            if self.threaded:
+                threading.Thread(target=self.accounts, daemon=True).start()
+            else:
+                self.accounts()
+
+    def _order(self, text, turn=0):
         res = {'text': text, 'at': self.clock(), 'answer': '', 'kind': '', 'draft': 0, 'item': 0, 'busy': False}
+        t0 = time.time()
         try:
-            self.accounts()
+            self._accounts_soon()
             names = [v['name'] for v in self.w.ventures()]
             people = sorted({(n or a) + ' <' + a + '>' for a, n in self.known().items() if n != 'you' and not MAIL.bulk(a)
                              and (n or self.m is None or self.m.in_circle(a) or self.w.by_person(a)[1])})[:120]
@@ -341,7 +364,8 @@ class Act:
                 'kind': {'type': 'string', 'enum': list(KINDS)}, 'answer': {'type': 'string'}, 'task': {'type': 'string'},
                 'venture': {'type': 'string', 'enum': names + ['NONE']}, 'to_name': {'type': 'string'}, 'to': {'type': 'string'},
                 'cc': {'type': 'array', 'items': {'type': 'string'}}, 'subject': {'type': 'string'}, 'body': {'type': 'string'}}}
-            out = self._ask(ask, schema)
+            self.stage = 'the brain is writing'
+            out = self._ask(ask, schema, timeout=ORDER_WAIT)
             out = out if isinstance(out, dict) else {}
             kind = out.get('kind') if out.get('kind') in KINDS else 'answer'
             vid = next((v['id'] for v in self.w.ventures() if v['name'].lower() == str(out.get('venture', '')).lower()), '')
@@ -364,10 +388,16 @@ class Act:
                 res['answer'] = str(out.get('answer') or '').strip()[:3000] or 'The brain had nothing to say to that. Try putting it another way.'
         except Exception as e:
             logging.warning('doing what he said: %s', e)
-            res['answer'] = 'The brain could not do that just now (%s).' % str(e)[:120]
+            if 'timed out' in str(e).lower():
+                res['answer'] = ('The brain took longer than %d s, so Vithoba stopped waiting. It may be busy sorting mail; '
+                                 'try again in a minute.' % ORDER_WAIT)
+            else:
+                res['answer'] = 'The brain could not do that just now (%s).' % str(e)[:120]
         finally:
-            self.s.put('order', res)
-            self.doing = False
+            logging.info('doing what he said: %.0f s', time.time() - t0)
+            if turn == self.turn:                                 # not if he stopped waiting meanwhile
+                self.s.put('order', res)
+                self.doing, self.stage = False, ''
 
     def _from_for(self, to):
         """Send from the account he has had mail from them in, if one stands out."""
@@ -447,4 +477,5 @@ class Act:
     def state(self):
         o = self.s.get('order') or {}
         return {'docket': self.docket(), 'advice': self.advice(), 'advising': self.advising, 'doing': self.doing, 'said': self.said,
+                'stage': self.stage if self.doing else '',
                 'order': o, 'drafts': self.drafts(), 'accounts': self.accts}
