@@ -435,6 +435,7 @@ body.rail .railv { display: grid; position: absolute; inset: 0; padding: 0 calc(
 .rev.live { color: var(--teal); }
 .vedit { padding: calc(var(--u) * .5) 0; border-top: var(--x) dashed #2a2216; display: grid; grid-template-columns: 1fr 1.4fr auto; gap: calc(var(--u) * .4); margin-top: calc(var(--u) * .4); }
 .vedit input:nth-child(4) { grid-column: 1 / 2; } .vedit input:nth-child(5) { grid-column: 2 / 4; }
+.vany { grid-template-columns: 1fr; } .vany .vt { color: var(--pophali); }
 .vedit input { padding: calc(var(--u)*.35) calc(var(--u)*.5); font-size: calc(var(--u) * .82); min-width: 0; }
 .tab .w.fc { color: var(--teal); } .tab .w.fx { color: var(--saffron); }
 .foot .fc, .rsl.fc { color: var(--teal); }
@@ -1273,6 +1274,8 @@ $('revopen').onclick = () => { if (W7 && W7.review) { show('ask'); openChat(W7.r
 function drawVEdit() {
   const pl = $('plate'); pl.replaceChildren();
   pl.append(el('div', 'wkn', 'Each venture: name, what it is, words that give it away, and the people who matter (names or addresses, with commas). Mail from them is never ignored.'));
+  const any = el('div', 'vedit vany'); const ai = el('input', 'field'); ai.value = (W7.people || []).join(', '); ai.placeholder = 'people who matter, whatever the venture';
+  any.append(el('div', 'vt', 'PEOPLE WHO MATTER · ANY VENTURE'), ai); pl.append(any);
   W7.ventures.concat([{ id: '', name: '', note: '', words: [], people: [] }]).forEach(v => {
     const r = el('div', 'vedit'); r.dataset.id = v.id;
     const f = (val, ph) => { const i = el('input', 'field'); i.value = val; i.placeholder = ph; return i; };
@@ -1283,9 +1286,10 @@ function drawVEdit() {
 }
 $('vchange').onclick = async () => {
   if (!vEditing) { vEditing = true; $('vchange').textContent = 'SAVE'; renderWork(); return; }
-  const items = [...document.querySelectorAll('#wk .vedit')].map(r => { const f = r.querySelectorAll('input'); return { id: r.dataset.id, name: f[0].value, note: f[1].value, words: f[2].value, people: f[3].value }; });
+  const items = [...document.querySelectorAll('#plate .vedit:not(.vany)')].map(r => { const f = r.querySelectorAll('input'); return { id: r.dataset.id, name: f[0].value, note: f[1].value, words: f[2].value, people: f[3].value }; });
   vEditing = false; $('vchange').textContent = 'VENTURES & PEOPLE';
-  await work('ventures', { ventures: items });
+  const anyp = document.querySelector('#plate .vany input');
+  await work('ventures', { ventures: items, people: anyp ? anyp.value : undefined });
 };
 
 // ---------------------------------------------------------------- MM-8: the mail, sorted by the brain

@@ -26,6 +26,8 @@ DEFAULT_VENTURES = [
     {'id': 'dimiverse', 'name': 'Dimiverse', 'note': 'startup, Delhi', 'words': ['dimiverse', 'dimi']},
 ]
 MAX_VENTURES = 8
+DEFAULT_PEOPLE = ['Avneer Badhuria', 'Nitish Chitkara', 'Vinayak Kshirsagar', 'Suhrud Neurgaonkar', 'Dr. Malhar Pangrikar',
+                  'Dr. Sunil Karad', 'Vinay Patil', 'Karan Yengul']     # people who matter to him, any venture (16 Dec 2026)
 THREE = 3
 LENGTHS = (25, 50, 90)                     # the focus lengths offered, in minutes
 WEEK = 7
@@ -66,6 +68,8 @@ class Work:
         self.mail = None                    # the mail reader (mail.py), when there is one
         if store.get('ventures') is None:
             store.put('ventures', DEFAULT_VENTURES)
+        if store.get('people') is None:
+            store.put('people', DEFAULT_PEOPLE)
         brain.hooks.append(self.context)
         for it in self.s._q("SELECT id FROM items WHERE filed='filing'"):     # left half-filed when the brain last stopped
             self._file_later(it['id'])
@@ -100,20 +104,40 @@ class Work:
                 people = people.split(',')
             people = [' '.join(str(x).split())[:80] for x in people if str(x).strip()][:30]
             clean.append({'id': vid, 'name': name, 'note': ' '.join(str(v.get('note', '')).split())[:120], 'words': words, 'people': people})
+        if not clean:
+            raise ValueError('keep at least one venture')
         gone = set(old) - taken
         for vid in gone:                                              # their things stay on the plate, unfiled
             self.s._w("UPDATE items SET venture='', filed='' WHERE venture=?", (vid,))
         self.s.put('ventures', clean)
         return clean
 
+    def people(self):
+        return self.s.get('people') or []
+
+    def set_people(self, people):
+        if isinstance(people, str):
+            people = people.split(',')
+        clean = [' '.join(str(x).split())[:80] for x in (people or []) if str(x).strip()][:60]
+        self.s.put('people', clean)
+        return clean
+
     def by_person(self, sender):
-        """The venture of someone who matters, if the sender is one of them (by name or address)."""
-        low = ' '.join(str(sender or '').lower().split())
+        """(venture or '', who) if the sender is someone who matters (by address, or by every part of the name), else (None, None)."""
+        low = ' ' + re.sub(r'[^a-z0-9@.]+', ' ', str(sender or '').lower()) + ' '
+        def hit(p):
+            p = p.lower().strip()
+            if '@' in p:
+                return re.sub(r'[^a-z0-9@.]+', ' ', p).strip() in low
+            parts = [w for w in re.sub(r'[^a-z0-9]+', ' ', p).split() if w not in ('dr', 'mr', 'mrs', 'ms', 'prof')]
+            return bool(parts) and all(' %s ' % w in low or ' %s.' % w in low for w in parts)
         for v in self.ventures():
             for p in v.get('people') or []:
-                p = p.lower().strip()
-                if len(p) >= 3 and p in low:
+                if hit(p):
                     return v['id'], p
+        for p in self.people():
+            if hit(p):
+                return '', p
         return None, None
 
     def by_words(self, text):
@@ -436,7 +460,7 @@ class Work:
 
     def state(self):
         return dict(self.brief(), mail=self.mail.state() if self.mail else None, ventures=self.ventures(), three=self.three(), plate=self.plate(), done=self.done_on(self.today()),
-                    week=self.week(), suggesting=self.suggesting, said=self.said, review=self.last_review(), lengths=list(LENGTHS),
+                    week=self.week(), people=self.people(), suggesting=self.suggesting, said=self.said, review=self.last_review(), lengths=list(LENGTHS),
                     today=self.today(), three_max=THREE)
 
 

@@ -966,6 +966,8 @@ class App:
                 w.stop()
             elif what == 'ventures':
                 w.set_ventures(body.get('ventures') or [])
+                if 'people' in body:
+                    w.set_people(body.get('people'))
             elif what == 'share':                                  # from the iPhone's Share menu, or anything else
                 m = self.mail.share(body.get('text', ''), str(body.get('from') or 'iphone'))
                 return 200, {'ok': True, 'shared': m['id'], 'said': 'Vithoba has it; the brain is sorting it.'}

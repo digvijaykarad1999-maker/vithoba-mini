@@ -282,6 +282,17 @@ class MailIn(Base):
         r = m.state()['recent'][0]
         self.assertEqual((r['kind'], r['venture'], r['matters']), ('fyi', 'dimiverse', True), 'never ignored, filed under his venture')
         self.assertIn('SOMEONE WHO MATTERS', self.o.asked[-1][1]['messages'][1]['content'])
+        self.assertIn('Dr. Malhar Pangrikar', w.people(), 'his list is there from the start')
+        self.assertEqual(w.by_person('Malhar Pangrikar <m.p@hospital.org>'), ('', 'Dr. Malhar Pangrikar'))
+        self.assertEqual(w.by_person('"Dr. Sunil Karad" <sk@mitwpu.edu.in>')[1], 'Dr. Sunil Karad')
+        self.assertEqual(w.by_person('Sunil Kumar <x@y.in>'), (None, None), 'every part of the name must be there')
+        self.box = [{'mid': '<p2>', 'sender': 'Karan Yengul <karan@x.in>', 'subject': 'Saturday', 'at': time.time(), 'files': [], 'body': 'hi'}]
+        self.o.once = {'kind': 'ignore', 'venture': 'flo101', 'summary': 'Plans.', 'tasks': [], 'look': []}
+        m.look()
+        r = [x for x in m.state()['recent'] if x['subject'] == 'Saturday'][0]
+        self.assertEqual((r['kind'], r['venture'], r['matters']), ('fyi', 'flo101', True), 'no venture of his own: the brain files it, but never hides it')
+        self.app.route('POST', '/api/work/ventures', {}, {'ventures': w.ventures(), 'people': 'Karan Yengul, Vinay Patil'})
+        self.assertEqual(w.people(), ['Karan Yengul', 'Vinay Patil'])
 
     def test_mail_not_allowed_or_closed(self):
         import mail as M
