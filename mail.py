@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 EVERY = 300                    # seconds between looks at Mail
-FIRST_HOURS = 48               # the first time, look this far back
+FIRST_HOURS = 24               # the first time, look this far back
 MOST = 30                      # at most this many new messages sorted in one go (the rest are kept, marked old)
 KINDS = ('task', 'read', 'fyi', 'ignore')
 RS, US = '\x1e', '\x1f'
@@ -48,17 +48,21 @@ SCRIPT = '''on run argv
       end repeat
       if mb is not missing value then
         set msgs to (messages of mb whose date received > sinceDate)
+        set i to 0
         repeat with m in msgs
+          set i to i + 1
           try
             set mid to message id of m
             set s to sender of m
             set subj to subject of m
             set secs to ((date received of m) - sinceDate) as integer
             set c to ""
-            try
-              set c to content of m
-              if length of c > 4000 then set c to text 1 thru 4000 of c
-            end try
+            if i is less than or equal to 40 then
+              try
+                set c to content of m
+                if length of c > 4000 then set c to text 1 thru 4000 of c
+              end try
+            end if
             set att to ""
             try
               repeat with a in (mail attachments of m)
@@ -107,7 +111,7 @@ def read_mail_app(since, home):
     if not script.exists() or script.read_text() != SCRIPT:
         script.write_text(SCRIPT)
     back = max(60, int(time.time() - since))
-    r = subprocess.run(['osascript', str(script), str(back)], capture_output=True, text=True, timeout=180)
+    r = subprocess.run(['osascript', str(script), str(back)], capture_output=True, text=True, timeout=900)
     if r.returncode != 0:
         err = (r.stderr or '').strip()
         if '-1743' in err or 'Not authorized' in err or 'not allowed' in err.lower():
@@ -156,13 +160,19 @@ class Mail:
         try:
             since = self.s.get('mail_since') or (self.clock() - FIRST_HOURS * 3600)
             started = self.clock()
+            if self.status in ('waiting', 'not allowed', 'mail closed', 'trouble'):
+                self.status = 'looking'
             try:
                 found = self.reader(since - 300)              # a little overlap; what was seen before is skipped
+                logging.info('mail: %d message(s) from Mail in %.0f s', len(found), self.clock() - started)
             except NotAllowed:
                 self.status, self.why = 'not allowed', 'macOS has not let Vithoba read Mail yet'
                 return 0
             except NotRunning:
                 self.status, self.why = 'mail closed', 'the Mail app is not open'
+                return 0
+            except subprocess.TimeoutExpired:
+                self.status, self.why = 'trouble', 'Mail took more than fifteen minutes to answer'
                 return 0
             except Exception as e:
                 logging.warning('reading Mail: %s', e)
@@ -293,5 +303,5 @@ class Mail:
             if r['kind'] in counts:
                 counts[r['kind']] = r['n']
         waiting = self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n']
-        return {'on': self.on(), 'status': self.status if self.on() else 'off', 'why': self.why, 'last': self.last,
+        return {'sorting': self.s._q("SELECT COUNT(*) AS n FROM mail WHERE state='new'", one=True)['n'] if self.busy else 0, 'on': self.on(), 'status': self.status if self.on() else 'off', 'why': self.why, 'last': self.last,
                 'recent': rows, 'day': counts, 'waiting': waiting, 'busy': self.busy}

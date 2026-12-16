@@ -18,6 +18,7 @@ One program, nothing to install beyond macOS's own Python and Ollama. It
     python3 vithoba_mini.py check               is everything in place? (changes nothing)
     python3 vithoba_mini.py autostart on|off    start it whenever you are logged in
     python3 vithoba_mini.py status              is it running, which model
+    python3 vithoba_mini.py mail                can it read Mail? (reads the last day, changes nothing)
 
 Settings live in the database and are changed from the deck itself (the model, your profile, the machines).
 """
@@ -52,7 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-BUILD = 'MM-8'
+BUILD = 'MM-8.1'
 HOME = Path(os.environ.get('VITHOBA_HOME', Path.home() / 'Vithoba'))
 WEB = Path(__file__).resolve().parent / 'web'
 PORT = int(os.environ.get('VITHOBA_PORT', '7700'))
@@ -1187,6 +1188,30 @@ def cmd_status():
         return 1
 
 
+def cmd_mail():
+    """Ask Mail for the last day's inbox, right here in Terminal, and say what came back (changes nothing)."""
+    say('VITHOBA %s · MAIL CHECK (reads the last day of your inboxes; changes nothing)' % BUILD)
+    t = time.time()
+    try:
+        found = MAIL.read_mail_app(t - 86400, HOME)
+    except MAIL.NotAllowed as e:
+        say('  NOT ALLOWED: macOS has not let this Terminal control Mail. Click OK/Allow if asked, then try again.')
+        say('  (' + str(e)[:200] + ')'); return 1
+    except MAIL.NotRunning:
+        say('  MAIL IS CLOSED: open the Mail app, then try again.'); return 1
+    except Exception as e:
+        say('  TROUBLE: ' + str(e)[:400]); return 1
+    say('  Mail answered in %.0f seconds with %d message(s) from the last day:' % (time.time() - t, len(found)))
+    accounts = {}
+    for m in found:
+        accounts[m['account'] or '?'] = accounts.get(m['account'] or '?', 0) + 1
+    for a, n in sorted(accounts.items()):
+        say('    %-30s %d' % (a[:30], n))
+    for m in sorted(found, key=lambda m: -m['at'])[:5]:
+        say('  - %s · %s' % (MAIL._sender_name(m['sender'])[:30], m['subject'][:60]))
+    return 0
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else 'run'
     if cmd == 'run':
@@ -1195,6 +1220,8 @@ def main(argv):
         return cmd_check()
     if cmd == 'status':
         return cmd_status()
+    if cmd == 'mail':
+        return cmd_mail()
     if cmd == 'autostart' and len(argv) > 2 and argv[2] in ('on', 'off'):
         return cmd_autostart(argv[2])
     say(__doc__)

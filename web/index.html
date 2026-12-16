@@ -1298,11 +1298,13 @@ const MAILWHY = { 'not allowed': 'macOS has not let Vithoba read Mail yet. On th
                   'off': 'Reading mail is switched off.', 'waiting': 'The first look at Mail happens a minute after Vithoba starts.' };
 function renderMail() {
   const M = W7 && W7.mail, box = $('mails'); if (!M) return;
-  const key = JSON.stringify([M.status, M.why, M.recent.map(r => [r.id, r.kind, r.state]), M.waiting, M.busy]);
+  const key = JSON.stringify([M.status, M.why, M.recent.map(r => [r.id, r.kind, r.state]), M.waiting, M.busy, M.sorting]);
   $('mailn').textContent = M.status === 'reading' ? (M.last ? 'looked ' + ago(Date.now() / 1000 + skew - M.last) : '') + (M.waiting ? ' · ' + M.waiting + ' to sort' : '') : '';
   $('mailgo').disabled = M.busy || !M.on;
   if (box.dataset.key === key) return; box.dataset.key = key; box.replaceChildren();
-  if (M.status !== 'reading' && (MAILWHY[M.status] || M.why)) box.append(el('div', 'mailwhy', MAILWHY[M.status] || ('Mail: ' + M.why)));
+  if (M.status === 'looking') box.append(el('div', 'mailwhy', 'Reading Mail now. The first time it goes back a day, which can take a few minutes with a big inbox; the brain then sorts each one.'));
+  else if (M.busy && M.sorting) box.append(el('div', 'mailwhy', 'The brain is sorting ' + M.sorting + ' new mail' + (M.sorting > 1 ? 's' : '') + '…'));
+  if (M.status !== 'reading' && M.status !== 'looking' && (MAILWHY[M.status] || M.why)) box.append(el('div', 'mailwhy', MAILWHY[M.status] || ('Mail: ' + M.why)));
   M.recent.forEach(r => {
     const row = el('div', 'ml'), mid = el('div'), s = el('div', 's');
     const kind = r.state === 'new' ? 'new' : r.state === 'old' ? 'old' : r.kind;

@@ -251,7 +251,7 @@ class MailIn(Base):
         self.assertIn('ATTACHMENTS: bench_v3.xlsx', asked); self.assertIn('Benchmark report', asked)
         self.assertEqual(m.look(), 0, 'what was read before is not read again')
         self.assertEqual(len(w.plate()), 2)
-        self.assertLess(self.calls[0], time.time() - 47 * 3600, 'the first time it looks two days back')
+        self.assertLess(self.calls[0], time.time() - 23 * 3600, 'the first time it looks a day back')
         self.assertGreater(self.calls[1], time.time() - 400, 'after that, from the last look')
 
     def test_a_read_without_tasks_and_a_brain_that_is_away(self):
